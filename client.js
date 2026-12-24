@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     mountedAt: "挂载于", channel: "通道", empty: "还没有受管文档。在上面搜索或粘贴路径绑定。",
     gone: "文件当前读不到：绑定保留，恢复后可用", learned: "已学样式",
     candTitle: "反复写入、建议考虑纳入（同一文档最多问两次）", mute: "不再询问",
+    mutedTitle: "已停问的候选（模型不再打扰，你仍可在这里绑定）", mutedTag: (a, d) => d > 0 ? "被拒绝" : "已问满 " + a + "/2",
     candMeta: (w, s) => "写入 " + w + " 次 · 结构行 " + s,
     selftest: "自检", selfOk: (n) => "链路自检通过 " + n + " 案", selfFail: "链路自检未过"
   } : {
@@ -42,6 +43,7 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     mountedAt: "mounted", channel: "channel", empty: "No guarded files yet. Search or paste a path above.",
     gone: "file unreadable now; binding kept", learned: "learned",
     candTitle: "Frequently written — consider guarding (asked at most twice)", mute: "Don't ask again",
+    mutedTitle: "Muted candidates (the model won't ask again — you can still bind here)", mutedTag: (a, d) => d > 0 ? "declined" : "asked " + a + "/2",
     candMeta: (w, s) => w + " writes · " + s + " structural lines",
     selftest: "Self-test", selfOk: (n) => "chain self-test passed (" + n + ")", selfFail: "self-test failed"
   }
@@ -230,6 +232,12 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
           cd.asked > 0 ? h("span", { className: "dg-badge" }, "已问 " + cd.asked + "/2") : null,
           h("button", { className: "dg-btn dg-btnfix", onClick: () => bindPath(cd.path) }, T.bind),
           h("button", { className: "dg-btn dg-btnfix", onClick: async () => { try { await post("note", { path: cd.path, kind: "declined" }); reload() } catch (e) {} } }, T.mute))))) : null,
+      snap && snap.muted && snap.muted.length ? h("div", { className: "dg-card" },
+        h("div", { className: "dg-sec" }, T.mutedTitle),
+        h("div", { className: "dg-list" }, snap.muted.map((cd) => h("div", { key: cd.path, className: "dg-hit" },
+          h("span", { className: "dg-path" }, cd.path),
+          h("span", { className: "dg-badge" }, T.mutedTag(cd.asked, cd.declined)),
+          h("button", { className: "dg-btn dg-btnfix", onClick: () => bindPath(cd.path) }, T.bind))))) : null,
       h("div", { className: "dg-card" },
         h("div", { className: "dg-sec" }, T.managed),
         current.length === 0 ? h("div", { className: "dg-hint" }, T.empty) : null,

@@ -26,9 +26,9 @@
 
 ## 发布状态
 
-- GitHub：`github.com/12lai12/dsh-doc-write-gate`（待建→main 首推＋release 挂 tgz）。
-- npm：`dsh-doc-write-gate@1.3.2` 首发（REST PUT registry.npmjs.org；本机无 npm CLI，凭据在 `~/.npmrc` 的 //registry.npmjs.org/:_authToken）。
-- dsh-market：按 doc-work 口径——npm 发布后社区目录按 keywords 自动收录；未现则 npmmirror 触发同步（PUT `https://registry.npmmirror.com/-/package/dsh-doc-write-gate/syncs`，GET 确认版本出现），再向目录提收录 PR。Discover 长描述取 `MARKET-COPY.md`。
+- GitHub：✅ `github.com/12lai12/dsh-doc-write-gate`——main 首推 `af1e4d0`（20 文件）；release `v1.3.2`（id 495915991）挂资产 `dsh-doc-write-gate-1.3.2.tgz`（28,663B）。
+- npm：✅ **已发布（2026-12-24 热点网络）**——REST 三段式：不通期两次 PUT 悬置→热点后带 `_id`/`readme` 的 PUT 返回 success:true→registry 生成 `0.0.0-stage` 占位（stub 明文＝已提交评审）→数分钟后放行，`dist-tags.latest=1.3.2`。踩坑记录：①packument 缺 `_id` 报 400；②对已 staged 版本重发 PUT 报 409（勿重发，等评审）；③granular token 不能 unpublish（403，本例无须）；④metadata 终态先行、tarball 边缘传播有延迟，以按 `dist.tarball` 实下载＋sha1 比对为准（本地件 sha1=6d60d0a9…）。**终验（09:55Z 发布 → 约 3 分钟后放行）**：`dist-tags.latest=1.3.2`、按 `dist.tarball` 实下载 sha1=6d60d0a9… 与本地件一致——npm 通道闭环。npmmirror 已三次触发 sync（jobs 6b2cebfc… 等），镜像仍显示 stage 缓存，市场装机口径待镜像刷新后自然可用；国内装机若被 pnpm『新包未满 24h』hold 拦，按维护手册行 71 并进 `minimumReleaseAgeExclude` 首条。
+- dsh-market：✅ 收录 PR **awesome-dsh-plugin/awesome-dsh-plugin#26157**（fork 分支 `add-doc-write-gate`，条目 commit d100059，category=docs，含 guard/路由披露）。Discover 长描述取 `MARKET-COPY.md`。
 - 本机装载闭环：升级后完全重启 DSH 一次才算发布验收（档案纪律，doc-work PUBLISH-DELIVERY 同款）。
 
 ## 全量测试结论（2026-12-24 活体＋静态）

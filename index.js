@@ -32,7 +32,7 @@ export const inject = ["tools", "webServer", "settings", "workspaceRegistry"]
 // 版本单一来源：以 package.json 为准，字面量仅读包失败时兜底（治 1.3.0/1.3.1 双轨漂移，selfcheck 断言一致）
 let PKG_VERSION = ""
 try { PKG_VERSION = createRequire(import.meta.url)("./package.json").version || "" } catch { /* 读不到回落字面量 */ }
-const VERSION = PKG_VERSION || "1.3.2"
+const VERSION = PKG_VERSION || "1.3.3"
 const NS = "doc-write-gate"
 const ROUTE = "/api/doc-write-gate"
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"])
@@ -46,6 +46,7 @@ export const Config = z ? z.object({
   bindings: z.array(z.dict(z.any())).default([]).volatile(),
   learned: z.dict(z.array(z.string())).default({}).volatile(),
   asked: z.dict(z.dict(z.any())).default({}).volatile(),
+  watch: z.dict(z.dict(z.any())).default({}).volatile(),
   heartbeatFile: z.string().default("").volatile(),
   storeDir: z.string().default("").volatile()
 }) : undefined
@@ -101,7 +102,7 @@ export function apply(ctx, config) {
     asked: {},               // pathKey -> {asked, declined, lastAt}（持久：问满两次/被拒即永久停问）
     watch: new Map()         // pathKey -> {path, writes, structural, lastAt}（内存观察，重启清零）
   }
-  function newStats() { return { date: new Date().toISOString().slice(0, 10), checked: 0, denied: {}, byBinding: {}, binds: 0 } }
+  function newStats() { return { date: new Date().toISOString().slice(0, 10), checked: 0, denied: {}, byBinding: {}, binds: 0, unreadable: 0 } }
   function rollStats() { const d = new Date().toISOString().slice(0, 10); if (state.stats.date !== d) state.stats = newStats() }
 
   // ---------- 装载与持久化 ----------
@@ -126,7 +127,11 @@ export function apply(ctx, config) {
   const wire = (b) => ({ id: b.id, path: b.rel, label: b.label, mode: b.mode, enabled: b.enabled, budget: b.budget, spec: b.spec, rationaleKeys: b.rationaleKeys })
   function rebuild(rawBindings, learned) {
     state.bindings = (Array.isArray(rawBindings) ? rawBindings : []).map(normBinding).filter(Boolean)
-    state.learned = learned && typeof learned === "object" ? learned : {}
+    // 解绑即清：已学模板只保留存活绑定的键（README「解绑即清」的落实处，防孤儿键永久残留）
+    const src = learned && typeof learned === "object" ? learned : {}
+    const keep = new Set(state.bindings.map((b) => b.id))
+    state.learned = {}
+    for (const k of Object.keys(src)) if (keep.has(k)) state.learned[k] = src[k]
   }
   function readStoreFile() {
     try { return JSON.parse(readFileSync(FILE_STORE, "utf8")) } catch { return null }
@@ -150,6 +155,7 @@ export function apply(ctx, config) {
             state.channel = "settings"; state.revision = entry.revision
             rebuild(entry.value.bindings, entry.value.learned)
             if (entry.value.asked && typeof entry.value.asked === "object") state.asked = entry.value.asked
+            if (entry.value.watch && typeof entry.value.watch === "object") for (const [k, e] of Object.entries(entry.value.watch)) if (k && e && typeof e === "object" && !state.watch.has(k)) state.watch.set(k, e)
             return
           }
         }
@@ -160,6 +166,7 @@ export function apply(ctx, config) {
       state.channel = Config ? "file" : "file"
       rebuild(f.bindings, f.learned)
       if (f.asked && typeof f.asked === "object") state.asked = f.asked
+      if (f.watch && typeof f.watch === "object") for (const [k, e] of Object.entries(f.watch)) if (k && e && typeof e === "object" && !state.watch.has(k)) state.watch.set(k, e)
       return
     }
     const seed = Array.isArray(cfg.bindings) ? cfg.bindings : []
@@ -167,7 +174,7 @@ export function apply(ctx, config) {
     state.channel = Config ? "settings" : "file"
   }
   async function persist() {
-    const value = { bindings: state.bindings.map(wire), learned: state.learned, asked: state.asked, savedAt: new Date().toISOString() }
+    const value = { bindings: state.bindings.map(wire), learned: state.learned, asked: state.asked, watch: Object.fromEntries(state.watch), savedAt: new Date().toISOString() }
     if (Config) {
       try {
         const s = ctx.settings
@@ -175,7 +182,8 @@ export function apply(ctx, config) {
           await Promise.resolve(s.mutate(NS, [
             { op: "set", path: ["bindings"], value: value.bindings },
             { op: "set", path: ["learned"], value: value.learned },
-            { op: "set", path: ["asked"], value: value.asked }
+            { op: "set", path: ["asked"], value: value.asked },
+            { op: "set", path: ["watch"], value: value.watch }
           ], state.revision))
           state.channel = "settings"; state.persistError = null
           return
@@ -207,17 +215,42 @@ export function apply(ctx, config) {
       else if (execution.name === "write") items.push({ p: String(args.file_path || ""), text: String(args.content || "") })
       else items.push({ p: String(args.file_path || ""), text: String(args.new_string || "") })
       for (const it of items) {
-        const key = pathKey(it.p)
+        let p = it.p
+        let key = pathKey(p)
+        if (key && !(/^[a-z]:\//.test(key) || key.startsWith("/"))) {
+          // 相对路径按工作区根解析——候选发现与判定端（findTarget 后缀匹配）保持同一口径
+          let roots = []
+          try { roots = (ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === "function" ? ctx.workspaceRegistry.list() : []).map((w) => w && w.path).filter(Boolean) } catch { roots = [] }
+          let hit = ""
+          for (const rt of roots) { try { statSync(join(rt, p)); hit = join(rt, p); break } catch { /* 该根下不存在 */ } }
+          if (!hit) { key = ""; continue }
+          p = String(hit).replace(/[\\/]+/g, "/")
+          key = pathKey(p)
+        }
         if (!key || !(/^[a-z]:\//.test(key) || key.startsWith("/")) || !TEXT_EXT.test(key)) continue
-        const e = state.watch.get(key) || { path: it.p.replace(/[\\/]+/g, "/"), writes: 0, structural: 0, lastAt: "" }
+        const e = state.watch.get(key) || { path: p.replace(/[\\/]+/g, "/"), writes: 0, structural: 0, lastAt: "" }
+        const wasElig = e.writes >= 2 && e.structural >= 3
         e.writes++
         e.structural = Math.max(e.structural, countStructural(it.text))
         e.lastAt = new Date().toISOString()
         state.watch.set(key, e)
+        if (!wasElig && e.writes >= 2 && e.structural >= 3) persistSafe() // 刚跨候选门槛才落盘，避免每写一次刷一次 settings
       }
       if (state.watch.size > WATCH_MAX) {
-        const sorted = Array.from(state.watch.entries()).sort((a, b) => (a[1].lastAt < b[1].lastAt ? -1 : 1))
-        for (const [k] of sorted.slice(0, state.watch.size - WATCH_MAX)) state.watch.delete(k)
+        // 淘汰优先级：已绑定 → 已停问 → 未达门槛的噪声 → 其余按累计升序；已达标候选最后踢
+        const cat = (x) => {
+          const a = askState(pathKey(x.path))
+          if (findTarget(x.path, state.bindings)) return 0
+          if (a.declined > 0 || a.asked >= ASK_MAX) return 1
+          if (x.writes < 2 || x.structural < 3) return 2
+          return 3
+        }
+        const doomed = Array.from(state.watch.values()).sort((p, q) => {
+          const c = cat(p) - cat(q); if (c) return c
+          const w = (p.writes + p.structural) - (q.writes + q.structural); if (w) return w
+          return p.lastAt < q.lastAt ? -1 : 1
+        }).slice(0, state.watch.size - WATCH_MAX)
+        for (const x of doomed) state.watch.delete(pathKey(x.path))
       }
     } catch { /* 观察失败绝不影响放行 */ }
   }
@@ -275,6 +308,7 @@ export function apply(ctx, config) {
     for (const c of cases) {
       state.stats.checked++
       state.stats.byBinding[c.b.id] = (state.stats.byBinding[c.b.id] || 0) + 1
+      if (c.disk === null) state.stats.unreadable = (state.stats.unreadable || 0) + 1 // 降级判定显式计数（followDoc 读不到盘时只查理由）
       const res = evaluate({ binding: c.b, addedText: c.added, baseForCount: c.disk, diskTplBase: c.disk, learned: state.learned[c.b.id] || [], via: c.via })
       if (!res.allow) {
         state.stats.denied[res.code] = (state.stats.denied[res.code] || 0) + 1
@@ -352,9 +386,30 @@ export function apply(ctx, config) {
         id: b.id, path: b.rel, label: b.label, mode: b.mode, enabled: b.enabled,
         exists: fileReadable(b.path) !== null, budget: b.budget, spec: b.spec,
         rationaleKeys: b.rationaleKeys, learnedShapes: (state.learned[b.id] || []).length,
-        checks: (state.stats.byBinding || {})[b.id] || 0
-      }))
+        checks: (state.stats.byBinding || {})[b.id] || 0,
+        rules: rulesOf(b, (state.learned[b.id] || []).length)
+      })),
+      muted: mutedList()
     }
+  }
+  // 停问档案：candidates() 按协议过滤，但用户应能回看闸「曾经提过谁」；面板可绑，模型侧依旧不得再问
+  function mutedList() {
+    const out = []
+    for (const [key, e] of state.watch) {
+      const a = askState(key)
+      if (a.declined <= 0 && a.asked < ASK_MAX) continue
+      if (findTarget(e.path, state.bindings)) continue
+      out.push({ path: e.path, writes: e.writes, structural: e.structural, asked: a.asked, declined: a.declined, lastAt: e.lastAt })
+    }
+    return out.sort((x, y) => (x.lastAt < y.lastAt ? 1 : -1)).slice(0, 12)
+  }
+  // 验收口径摘要：写前先读规则，不用撞了才知道（P3-H）
+  function rulesOf(b, learnedN) {
+    const keys = b.rationaleKeys && b.rationaleKeys.length ? b.rationaleKeys.join("/") : "理由/依据/原因/合并说明"
+    const base = b.mode === "builtin" ? "理由键=" + keys + "；标题限 h2–h4；表格 | 收口"
+      : b.mode === "custom" ? "理由键=" + keys + "；白名单 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条" + (b.spec && b.spec.headingMax ? "；标题≤h" + b.spec.headingMax : "")
+      : "理由键=" + keys + "；沿用本文骨架（已学 " + learnedN + " 形）"
+    return base + (b.budget ? "；预算 " + b.budget.hard + " 结构行（一进一出）" : "")
   }
 
   // ---------- 工作区文件搜索 ----------
@@ -466,7 +521,7 @@ export function apply(ctx, config) {
   ctx.inject(["tools"], (sctx) => {
     sctx.tools.register({
       name: "doc_gate_status",
-      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与格式来源模式、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。",
+      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与格式来源模式、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。向受管文档写入前，先读 bindings 各项的 rules（验收口径摘要：理由键/格式来源/预算），按规则组织新增可免一轮拒绝。",
       parameters: {},
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },
       async execute() { return snapshot() }

@@ -148,5 +148,25 @@ assert.equal(realAsk.recorded, true, "在盘文本可正常记录询问")
 const denyPatch = guard({ name: "apply_patch", arguments: { input: "*** Begin Patch\n*** Update File: 知识.md\n@@\n+##### 补丁怪层级\n*** End Patch" } })
 assert.ok(typeof denyPatch === "string" && denyPatch.includes("apply_patch") && denyPatch.includes("+理由"), "补丁场景拒绝消息教 + 前缀写法")
 
+// E9 相对路径写入也能进候选（1.3.3 修复：观察键按工作区根解析，与判定端同口径）
+const relDoc = join(ws, "relA.md")
+writeFileSync(relDoc, "# A\n\n## 节\n- 条\n", "utf8")
+guard({ name: "write", arguments: { file_path: "relA.md", content: "# A\n\n## 节\n- 条\n- 条二\n" } })
+guard({ name: "edit", arguments: { file_path: "relA.md", old_string: "- 条二\n", new_string: "- 条二\n- 条三\n" } })
+const snapD = await statusTool.execute()
+assert.ok(snapD.candidates.some((cd) => cd.path.toLowerCase().includes("rela.md") && cd.writes >= 2), "相对路径两次写入后入候选")
+assert.ok(snapD.candidates.every((cd) => /^[a-z]:/i.test(cd.path)), "候选路径已解析为绝对")
+// E10 快照含 rules 摘要与 muted 档案（P3-H/P1-C）
+assert.ok(snapD.bindings.every((b) => typeof b.rules === "string" && b.rules.includes("理由键=")), "bindings 带 rules 摘要")
+assert.ok(Array.isArray(snapD.muted) && snapD.muted.some((m) => m.path.toLowerCase().includes("x.md") && m.declined > 0), "declined 进 muted 而非蒸发")
+// E11 解绑即清：面板清空绑定后 learned 孤儿键必须被剪掉
+const mutate2 = captured.routes.find((r) => r.path.endsWith("/mutate"))
+const rr2 = fakeRes()
+await mutate2.handler(fakeReq("POST", { origin: "http://h", host: "h", "content-type": "application/json" }, { bindings: [] }), rr2)
+await new Promise((r) => setTimeout(r, 60))
+const stored2 = JSON.parse(readFileSync(storeFile, "utf8"))
+assert.equal(Object.keys(stored2.learned || {}).length, 0, "死绑定的已学模板已剪枝")
+assert.ok(Object.keys(JSON.parse(readFileSync(storeFile, "utf8")).watch || {}).length >= 1, "候选观察态已随 persist 落盘")
+
 rmSync(tmp, { recursive: true, force: true })
 console.log("HOST-SIM-OK")

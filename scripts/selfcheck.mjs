@@ -51,6 +51,11 @@ assert.ok(host.includes('const VERSION = PKG_VERSION || "' + pkg.version + '"'),
 assert.ok(host.includes("询问位不为程序路径而占"), "asked/declined 校验扩展名")
 assert.ok(host.includes("先写后问"), "asked/declined 校验文件在盘")
 assert.ok(judge.includes('via === "apply_patch"'), "拒绝消息带 + 前缀教学")
+assert.ok(judge.includes('DEFAULT_RATIONALE_KEYS = ["理由"'), "默认理由键以「理由」打头")
+assert.ok(host.includes('watch: z.dict'), "观察态进 Config（settings 通道可持久）")
+assert.ok(host.includes("function rulesOf"), "快照带验收口径摘要")
+assert.ok(host.includes("function mutedList"), "停问档案可回看")
+assert.ok(client.includes("mutedTitle"), "面板有已停问卡")
 
 // 3. client：ModuleLoader id、require 白名单、rowConfigKey、label 函数
 assert.ok(client.includes('id: "dsh-doc-write-gate"'), "ModuleLoader id")

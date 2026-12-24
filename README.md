@@ -50,7 +50,7 @@ The gate maintains existing text — **precious is an earned status, not a presu
 
 ## Boundaries
 
-- Covers `write`/`edit`/`apply_patch` only; shell or external-editor writes bypass the tool pipeline.
+- Covers `write`/`edit`/`apply_patch` only; shell or external-editor writes bypass the tool pipeline — **a deliberate trade-off, not an oversight**: the gate standardizes how documents are written, it does not lock the file system. It guards against unintentional drift from casual agent writes, not against deliberate removal. Legitimate escape hatches stay open on purpose (pure deletions always pass, demoting structural lines counts as deletion, reordering never triggers); hard controls — unbinding, spec, budget — are human-only. It is a protocol coach for agent writes, not a document police.
 - Validates protocol presence, not rationale quality.
 - Relative paths bind by longest-suffix match; prefer absolute paths for critical files.
 - Learned styles and bindings live plugin-side and are cleared on unbind.

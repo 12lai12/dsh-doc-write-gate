@@ -146,6 +146,12 @@ check("G2 拒绝消息带错误码与文档名", () => {
   const r = evaluate({ binding: B({ rel: "E:/kb/知识.md" }), addedText: add("## x\n"), baseForCount: "", diskTplBase: "" })
   assert.ok(r.msg.includes("GATE-E-NO-REASON") && r.msg.includes("E:/kb/知识.md"))
 })
+check("G3 默认理由键提示以「理由」打头（全站口径一致）", () => {
+  const r = evaluate({ binding: B({ rel: "t.md" }), addedText: add("## x\n"), baseForCount: "", diskTplBase: "" })
+  assert.ok(r.msg.includes("加一行「理由:"))
+  const also = evaluate({ binding: B({ mode: "followDoc", rel: "t.md" }), addedText: add("## x\n合并说明: 归并\n"), baseForCount: "", diskTplBase: "" })
+  assert.equal(also.allow, true) // 旧四键仍全部兼容
+})
 
 // —— H. via 教学（apply_patch + 前缀提示） ——
 check("H1 via=apply_patch 拒绝消息带 + 前缀教学", () => {
