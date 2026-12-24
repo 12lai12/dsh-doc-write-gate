@@ -1,0 +1,21 @@
+# dsh-doc-write-gate v1.0 — 通用文本维护写入闸
+# 行 id 即存储命名空间，也是插件页行配置 key 的后半段（dsh-doc-write-gate#doc-write-gate）。
+# config 字段（日常配置走左栏「写入闸」面板，本文件只放种子与高级项）：
+#   bindings       首次挂载的种子绑定（存储通道已有记录时忽略）：[{ path, mode, label?, budget?, spec?, rationaleKeys? }]
+#   heartbeatFile  可选心跳文件绝对路径；留空不写（状态由面板与 doc_gate_status 同源提供）
+#   storeDir       文件通道目录；留空＝默认 ~/.dsh/doc-write-gate（settings 通道可用时文件仅作降级备份）
+- insert:
+    - id: doc-write-gate
+      name: 'dsh-doc-write-gate'
+      config:
+        heartbeatFile: 'D:\DeepSeekharness工作区\_dsh\日志\gate-heartbeat.json'
+        bindings:
+          - path: 'D:\DeepSeekharness工作区\文档\写入闸所管\环境说明.md'
+            label: 环境说明
+            mode: followDoc
+          - path: 'D:\DeepSeekharness工作区\文档\写入闸所管\插件开发.md'
+            label: 插件开发
+            mode: followDoc
+          - path: 'D:\DeepSeekharness工作区\文档\写入闸所管\更新维护手册.md'
+            label: 更新维护手册
+            mode: followDoc
