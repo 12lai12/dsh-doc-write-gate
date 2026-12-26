@@ -1,9 +1,13 @@
 {
   "name": "dsh-doc-write-gate",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "description": "通用文本维护写入闸：为跨会话长期维护的文档上格式契约——写入即验收，写错即拒并给出改法。三种格式来源逐文档可选（内置规范/沿用既有/自定义 spec），按文件绑定、跨工作区，自带面板、状态工具与回访协议（新文档不预绑；同一文档最多问两次，拒绝即永久停问）；持久化 settings(需宿主schemastery)+自有文件双通道，零浮空 promise。",
   "type": "module",
   "main": "index.js",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

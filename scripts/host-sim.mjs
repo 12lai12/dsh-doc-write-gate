@@ -51,9 +51,9 @@ assert.equal(captured.routes.length, 6)
 assert.equal(captured.effects, 6)
 
 const guard = captured.guard
-assert.equal(guard({ name: "edit", arguments: { file_path: docPath, old_string: "正文\n", new_string: "## 新节\n正文\n理由: 值得记\n" } }), undefined, "带理由放行")
-const deny = guard({ name: "edit", arguments: { file_path: docPath, old_string: "正文\n", new_string: "## 新节\n正文\n" } })
-assert.ok(typeof deny === "string" && deny.includes("GATE-E-NO-REASON"), "无理由拒绝")
+assert.equal(guard({ name: "edit", arguments: { file_path: docPath, old_string: "正文\n", new_string: "## 新节\n正文一句，1.4 起不再强制理由行。\n" } }), undefined, "无理由新增放行")
+const deny = guard({ name: "edit", arguments: { file_path: docPath, old_string: "正文", new_string: "正文\n# 再开一级标题" } })
+assert.ok(typeof deny === "string" && deny.includes("GATE-E-HEADING-DEPTH"), "机械违规仍拒")
 assert.equal(guard({ name: "pwsh", arguments: {} }), undefined, "盲区早退")
 
 // —— 面板保存（mutate 路由）→ settings 必抛 → 必须降级落文件且零浮空 ——
@@ -74,11 +74,12 @@ assert.equal(stored.bindings[0].id, "k2", "落盘内容与面板一致")
 
 // —— 学习持久化也不许浮空 ——
 const snap0 = JSON.parse(readFileSync(storeFile, "utf8"))
-const allow = guard({ name: "write", arguments: { file_path: docPath, content: readFileSync(docPath, "utf8") + "\n##### 怪层级\n理由: 新格式——试验\n" } })
-assert.equal(allow, undefined, "新格式声明放行")
+const allow = guard({ name: "write", arguments: { file_path: docPath, content: readFileSync(docPath, "utf8") + "\n1. 本文首次出现的有序列表\n" } })
+assert.equal(allow, undefined, "新标记类别不拦写，只记清单")
 await new Promise((r) => setTimeout(r, 50))
 const snap1 = JSON.parse(readFileSync(storeFile, "utf8"))
 assert.ok(snap1.learned && Object.keys(snap1.learned).length >= 1, "learned 已持久化")
+assert.ok(snap1.findings && Object.keys(snap1.findings).length >= 1 && Object.values(snap1.findings).some((a) => a.some((n) => n.code === "GATE-W-NEW-KIND")), "findings 记入清单并随 persist 落盘")
 
 await new Promise((r) => setTimeout(r, 50))
 assert.deepEqual(leaks, [], "全程零 unhandledRejection（宿主 fatal 崩溃类已根除）")
@@ -134,8 +135,9 @@ assert.ok(!snapC.candidates.some((cd) => cd.path.toLowerCase().includes("x.md"))
 writeFileSync(wPath, "# W\n\n## 节一\n- 条目\n- 条目二\n", "utf8")
 const okBind = await bindTool.execute({ path: wPath, mode: "followDoc", reason: "用户同意纳入" })
 assert.equal(okBind.ok, true, "同意后可绑")
-const denyAfter = guard({ name: "edit", arguments: { file_path: wPath, old_string: "- 条目二\n", new_string: "- 条目二\n### 新样式\n" } })
-assert.ok(typeof denyAfter === "string" && denyAfter.includes("GATE-E-NO-REASON"), "绑定后立刻受护")
+assert.equal(guard({ name: "edit", arguments: { file_path: wPath, old_string: "- 条目二\n", new_string: "- 条目二\n### 新开子节\n" } }), undefined, "绑定后新开小节仍放行")
+const denyAfter = guard({ name: "edit", arguments: { file_path: wPath, old_string: "- 条目二\n", new_string: "- 条目二\n| 没收口的表 \n" } })
+assert.ok(typeof denyAfter === "string" && denyAfter.includes("GATE-E-TABLE-SHAPE"), "绑定后机械违规立刻受护")
 
 // E7 询问记录目标须真实在盘且是文本：幽灵与程序路径不占询问位
 const gAsk = await bindTool.execute({ path: join(ws, "不存在.md"), outcome: "asked", reason: "测试幽灵" })
@@ -145,8 +147,8 @@ assert.equal(pyAsk.ok, false, "程序路径拒绝记录询问")
 const realAsk = await bindTool.execute({ path: flat, outcome: "asked", reason: "真实候选" })
 assert.equal(realAsk.recorded, true, "在盘文本可正常记录询问")
 // E8 apply_patch 违规拒绝消息带「+ 前缀」教学
-const denyPatch = guard({ name: "apply_patch", arguments: { input: "*** Begin Patch\n*** Update File: 知识.md\n@@\n+##### 补丁怪层级\n*** End Patch" } })
-assert.ok(typeof denyPatch === "string" && denyPatch.includes("apply_patch") && denyPatch.includes("+理由"), "补丁场景拒绝消息教 + 前缀写法")
+const denyPatch = guard({ name: "apply_patch", arguments: { input: "*** Begin Patch\n*** Update File: 知识.md\n@@\n+##### 补丁过深\n*** End Patch" } })
+assert.ok(typeof denyPatch === "string" && denyPatch.includes("GATE-E-HEADING-DEPTH"), "补丁里的越界标题被拒")
 
 // E9 相对路径写入也能进候选（1.3.3 修复：观察键按工作区根解析，与判定端同口径）
 const relDoc = join(ws, "relA.md")
@@ -157,7 +159,8 @@ const snapD = await statusTool.execute()
 assert.ok(snapD.candidates.some((cd) => cd.path.toLowerCase().includes("rela.md") && cd.writes >= 2), "相对路径两次写入后入候选")
 assert.ok(snapD.candidates.every((cd) => /^[a-z]:/i.test(cd.path)), "候选路径已解析为绝对")
 // E10 快照含 rules 摘要与 muted 档案（P3-H/P1-C）
-assert.ok(snapD.bindings.every((b) => typeof b.rules === "string" && b.rules.includes("理由键=")), "bindings 带 rules 摘要")
+assert.ok(snapD.bindings.every((b) => typeof b.rules === "string" && b.rules.includes("拒：")), "bindings 带新口径 rules 摘要")
+assert.ok(snapD.bindings.every((b) => typeof b.pendingFindings === "number"), "bindings 暴露待清洗清单计数")
 assert.ok(Array.isArray(snapD.muted) && snapD.muted.some((m) => m.path.toLowerCase().includes("x.md") && m.declined > 0), "declined 进 muted 而非蒸发")
 // E11 解绑即清：面板清空绑定后 learned 孤儿键必须被剪掉
 const mutate2 = captured.routes.find((r) => r.path.endsWith("/mutate"))
@@ -165,8 +168,16 @@ const rr2 = fakeRes()
 await mutate2.handler(fakeReq("POST", { origin: "http://h", host: "h", "content-type": "application/json" }, { bindings: [] }), rr2)
 await new Promise((r) => setTimeout(r, 60))
 const stored2 = JSON.parse(readFileSync(storeFile, "utf8"))
-assert.equal(Object.keys(stored2.learned || {}).length, 0, "死绑定的已学模板已剪枝")
+assert.equal(Object.keys(stored2.learned || {}).length, 0, "死绑定的已学形态已剪枝")
+assert.equal(Object.keys(stored2.findings || {}).length, 0, "死绑定的待清洗清单已剪枝")
 assert.ok(Object.keys(JSON.parse(readFileSync(storeFile, "utf8")).watch || {}).length >= 1, "候选观察态已随 persist 落盘")
+// E12 面板自检走真链路：九案必须全过，且案数与文档口径一致（1.4）
+const stRoute = captured.routes.find((r) => r.path.endsWith("/selftest"))
+const rs = fakeRes()
+await stRoute.handler(fakeReq("POST", { origin: "http://h", host: "h", "content-type": "application/json" }, {}), rs)
+const stv = JSON.parse(rs.payload).value
+assert.equal(stv.total, 12, "自检案数 12")
+assert.ok(stv.ok && stv.passed === 12, "自检 12/12 全过 :: " + stv.cases.filter((c) => !c.pass).map((c) => c.name + "=" + c.detail).join("; "))
 
 rmSync(tmp, { recursive: true, force: true })
 console.log("HOST-SIM-OK")

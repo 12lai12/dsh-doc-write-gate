@@ -32,7 +32,7 @@ export const inject = ["tools", "webServer", "settings", "workspaceRegistry"]
 // 版本单一来源：以 package.json 为准，字面量仅读包失败时兜底（治 1.3.0/1.3.1 双轨漂移，selfcheck 断言一致）
 let PKG_VERSION = ""
 try { PKG_VERSION = createRequire(import.meta.url)("./package.json").version || "" } catch { /* 读不到回落字面量 */ }
-const VERSION = PKG_VERSION || "1.3.3"
+const VERSION = PKG_VERSION || "1.4.0"
 const NS = "doc-write-gate"
 const ROUTE = "/api/doc-write-gate"
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"])
@@ -45,6 +45,7 @@ const TEXT_EXT = /\.(md|markdown|mdown|mkd|txt|text|rst|adoc|asciidoc|org)$/i
 export const Config = z ? z.object({
   bindings: z.array(z.dict(z.any())).default([]).volatile(),
   learned: z.dict(z.array(z.string())).default({}).volatile(),
+  findings: z.dict(z.array(z.dict(z.any()))).default({}).volatile(),
   asked: z.dict(z.dict(z.any())).default({}).volatile(),
   watch: z.dict(z.dict(z.any())).default({}).volatile(),
   heartbeatFile: z.string().default("").volatile(),
@@ -93,6 +94,7 @@ export function apply(ctx, config) {
     mountedAt: new Date().toISOString(),
     bindings: [],
     learned: {},
+    findings: {},
     stats: newStats(),
     guardError: null,
     guardReady: false,
@@ -102,7 +104,7 @@ export function apply(ctx, config) {
     asked: {},               // pathKey -> {asked, declined, lastAt}（持久：问满两次/被拒即永久停问）
     watch: new Map()         // pathKey -> {path, writes, structural, lastAt}（内存观察，重启清零）
   }
-  function newStats() { return { date: new Date().toISOString().slice(0, 10), checked: 0, denied: {}, byBinding: {}, binds: 0, unreadable: 0 } }
+  function newStats() { return { date: new Date().toISOString().slice(0, 10), checked: 0, denied: {}, byBinding: {}, binds: 0, unreadable: 0, noted: 0 } }
   function rollStats() { const d = new Date().toISOString().slice(0, 10); if (state.stats.date !== d) state.stats = newStats() }
 
   // ---------- 装载与持久化 ----------
@@ -112,26 +114,30 @@ export function apply(ctx, config) {
     const key = path.replace(/[\\/]+/g, "/").replace(/\/+$/, "").toLowerCase()
     const altKeys = []
     try { altKeys.push(realpathSync(path).replace(/[\\/]+/g, "/").replace(/\/+$/, "").toLowerCase()) } catch { /* 暂不可读：观察态 */ }
-    const mode = ["builtin", "followDoc", "custom"].includes(b.mode) ? b.mode : "followDoc"
+    // 未知模式（含 1.4 前的 builtin）一律归默认，不报错——内置规范与默认判据同一套，模式已删
     return {
       id: String(b.id || "b" + (i + 1)), path, key, altKeys,
       rel: path.replace(/[\\/]+/g, "/"),
       label: b.label || path.split("/").pop() || path,
-      mode, enabled: b.enabled !== false,
+      mode: b.mode === "custom" ? "custom" : "followDoc", enabled: b.enabled !== false,
       budget: b.budget && Number(b.budget.hard) > 0 ? { hard: Number(b.budget.hard) } : null,
-      spec: b.spec && typeof b.spec === "object" ? b.spec : null,
-      rationaleKeys: Array.isArray(b.rationaleKeys) && b.rationaleKeys.length ? b.rationaleKeys.map(String) : null
+      spec: b.spec && typeof b.spec === "object" ? b.spec : null
     }
   }
+  const isSigShape = (s) => /^(?:H[1-6]|L\d[-*+]|O[.)]|T\d+)$/.test(String(s))
   const fileReadable = (p) => { try { return readFileSync(p, "utf8") } catch { return null } }
-  const wire = (b) => ({ id: b.id, path: b.rel, label: b.label, mode: b.mode, enabled: b.enabled, budget: b.budget, spec: b.spec, rationaleKeys: b.rationaleKeys })
-  function rebuild(rawBindings, learned) {
+  const wire = (b) => ({ id: b.id, path: b.rel, label: b.label, mode: b.mode, enabled: b.enabled, budget: b.budget, spec: b.spec })
+  function rebuild(rawBindings, learned, findings) {
     state.bindings = (Array.isArray(rawBindings) ? rawBindings : []).map(normBinding).filter(Boolean)
-    // 解绑即清：已学模板只保留存活绑定的键（README「解绑即清」的落实处，防孤儿键永久残留）
-    const src = learned && typeof learned === "object" ? learned : {}
+    // 解绑即清：已学形态与待清洗清单只保留存活绑定的键（防孤儿键永久残留）
     const keep = new Set(state.bindings.map((b) => b.id))
+    const src = learned && typeof learned === "object" ? learned : {}
+    // 1.4 语义迁移：旧版 learned 存的是句式指纹长串，与新的结构签名（H2／L0-／O.／T3）不同义，装载时一律丢弃
     state.learned = {}
-    for (const k of Object.keys(src)) if (keep.has(k)) state.learned[k] = src[k]
+    for (const k of Object.keys(src)) if (keep.has(k)) state.learned[k] = (Array.isArray(src[k]) ? src[k] : []).filter(isSigShape)
+    const fsrc = findings && typeof findings === "object" ? findings : {}
+    state.findings = {}
+    for (const k of Object.keys(fsrc)) if (keep.has(k) && Array.isArray(fsrc[k])) state.findings[k] = fsrc[k].slice(0, FINDINGS_CAP)
   }
   function readStoreFile() {
     try { return JSON.parse(readFileSync(FILE_STORE, "utf8")) } catch { return null }
@@ -153,7 +159,7 @@ export function apply(ctx, config) {
           const entry = (rows || []).find((n) => n && n.ns === NS)
           if (entry && entry.value && Array.isArray(entry.value.bindings) && entry.value.bindings.length) {
             state.channel = "settings"; state.revision = entry.revision
-            rebuild(entry.value.bindings, entry.value.learned)
+            rebuild(entry.value.bindings, entry.value.learned, entry.value.findings)
             if (entry.value.asked && typeof entry.value.asked === "object") state.asked = entry.value.asked
             if (entry.value.watch && typeof entry.value.watch === "object") for (const [k, e] of Object.entries(entry.value.watch)) if (k && e && typeof e === "object" && !state.watch.has(k)) state.watch.set(k, e)
             return
@@ -163,18 +169,18 @@ export function apply(ctx, config) {
     }
     const f = readStoreFile()
     if (f && Array.isArray(f.bindings) && f.bindings.length) {
-      state.channel = Config ? "file" : "file"
-      rebuild(f.bindings, f.learned)
+      state.channel = "file"
+      rebuild(f.bindings, f.learned, f.findings)
       if (f.asked && typeof f.asked === "object") state.asked = f.asked
       if (f.watch && typeof f.watch === "object") for (const [k, e] of Object.entries(f.watch)) if (k && e && typeof e === "object" && !state.watch.has(k)) state.watch.set(k, e)
       return
     }
     const seed = Array.isArray(cfg.bindings) ? cfg.bindings : []
-    if (seed.length) rebuild(seed, cfg.learned)
+    if (seed.length) rebuild(seed, cfg.learned, cfg.findings)
     state.channel = Config ? "settings" : "file"
   }
   async function persist() {
-    const value = { bindings: state.bindings.map(wire), learned: state.learned, asked: state.asked, watch: Object.fromEntries(state.watch), savedAt: new Date().toISOString() }
+    const value = { bindings: state.bindings.map(wire), learned: state.learned, findings: state.findings, asked: state.asked, watch: Object.fromEntries(state.watch), savedAt: new Date().toISOString() }
     if (Config) {
       try {
         const s = ctx.settings
@@ -182,6 +188,7 @@ export function apply(ctx, config) {
           await Promise.resolve(s.mutate(NS, [
             { op: "set", path: ["bindings"], value: value.bindings },
             { op: "set", path: ["learned"], value: value.learned },
+            { op: "set", path: ["findings"], value: value.findings },
             { op: "set", path: ["asked"], value: value.asked },
             { op: "set", path: ["watch"], value: value.watch }
           ], state.revision))
@@ -201,6 +208,21 @@ export function apply(ctx, config) {
       state.persistError = { at: new Date().toISOString(), where: "file", message: String((e && e.message) || e) }
       safeLog(ctx, "error", "doc-write-gate: 文件通道也失败，仅内存态:", e)
     }
+  }
+  const FINDINGS_CAP = 200
+  // 记账：一条发现并入某绑定的待清洗清单（同码同目标只留最新一条），返回是否有新增
+  function addFindings(id, notes) {
+    const arr = state.findings[id] || (state.findings[id] = [])
+    let changed = false
+    for (const n of notes || []) {
+      const sig = String(n.code || "") + "|" + String(n.ref || n.sig || n.line || "")
+      const at = arr.findIndex((x) => String(x.code || "") + "|" + String(x.ref || x.sig || x.line || "") === sig)
+      if (at >= 0) { if (arr[at].count === undefined) arr[at].count = 1; arr[at].count += 1; arr[at].at = new Date().toISOString(); continue }
+      arr.unshift(Object.assign({}, n, { count: 1, at: new Date().toISOString() }))
+      changed = true
+      if (arr.length > FINDINGS_CAP) arr.length = FINDINGS_CAP
+    }
+    return changed
   }
   const persistSafe = () => { persist().catch((e) => safeLog(ctx, "error", "doc-write-gate: persist 意外上抛:", e)) }
 
@@ -279,6 +301,18 @@ export function apply(ctx, config) {
   }
 
   // ---------- 判定 ----------
+  // 账实校验的存在性判定：绝对路径直取，相对路径按工作区根逐个试（与候选端同一口径）。
+  // 拿不到根清单时一律视为存在——宁可漏报，不可误报。
+  function refExists(ref) {
+    const s = String(ref || "").trim().replace(/[\\/]+/g, "/").replace(/\/$/, "")
+    if (!s) return true
+    if (/^[a-z]:\//.test(s) || s.startsWith("/")) { try { statSync(s); return true } catch { return false } }
+    let roots = []
+    try { roots = (ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === "function" ? ctx.workspaceRegistry.list() : []).map((w) => w && w.path).filter(Boolean) } catch { return true }
+    if (!roots.length) return true
+    for (const rt of roots) { try { statSync(join(rt, s)); return true } catch { /* 换下一个根 */ } }
+    return false
+  }
   function judgeCall(execution) {
     if (!WRITE_TOOLS.has(execution.name)) return undefined
     const args = execution.arguments
@@ -286,10 +320,12 @@ export function apply(ctx, config) {
     rollStats()
     if (!state.bindings.length) { watchObserve(execution); return undefined }
     const cases = []
+    let dirty = false
+    let removed = 0
     if (execution.name === "apply_patch") {
       for (const seg of parsePatch(String(args.input || ""))) {
         const b = findTarget(seg.file, state.bindings)
-        if (b) cases.push({ b, added: seg.text, disk: fileReadable(b.path), via: execution.name })
+        if (b) cases.push({ b, added: seg.text, removed: seg.removed || 0, disk: fileReadable(b.path), via: execution.name })
       }
       if (!cases.length) { watchObserve(execution); return undefined }
     } else {
@@ -300,28 +336,36 @@ export function apply(ctx, config) {
       if (execution.name === "write") {
         const content = typeof args.content === "string" ? args.content : ""
         added = disk === null ? content : addedLines(content, disk)
+        removed = disk === null ? 0 : Math.max(0, countStructural(disk) - countStructural(content))
       } else {
-        added = addedLines(String(args.new_string || ""), String(args.old_string || ""))
+        const os = String(args.old_string || ""), ns = String(args.new_string || "")
+        added = addedLines(ns, os)
+        removed = Math.max(0, countStructural(os) - countStructural(ns))
       }
-      cases.push({ b, added, disk, via: execution.name })
+      cases.push({ b, added, removed, disk, via: execution.name })
     }
     for (const c of cases) {
       state.stats.checked++
       state.stats.byBinding[c.b.id] = (state.stats.byBinding[c.b.id] || 0) + 1
       if (c.disk === null) state.stats.unreadable = (state.stats.unreadable || 0) + 1 // 降级判定显式计数（followDoc 读不到盘时只查理由）
-      const res = evaluate({ binding: c.b, addedText: c.added, baseForCount: c.disk, diskTplBase: c.disk, learned: state.learned[c.b.id] || [], via: c.via })
+      const res = evaluate({ binding: c.b, addedText: c.added, baseForCount: c.disk, diskTplBase: c.disk, learned: state.learned[c.b.id] || [], via: c.via, exists: refExists, removedCount: c.removed || 0 })
       if (!res.allow) {
         state.stats.denied[res.code] = (state.stats.denied[res.code] || 0) + 1
         writeHeartbeatIfOn("ok", { lastDeny: res.code, lastDenyAt: new Date().toISOString() })
         return res.msg
       }
+      if (res.notes && res.notes.length) {
+        state.stats.noted = (state.stats.noted || 0) + res.notes.length
+        if (addFindings(c.b.id, res.notes)) dirty = true // 只记账不拦写：攒成清单等定期清洗
+      }
       if (res.learn && res.learn.length) {
         const cur = new Set(state.learned[c.b.id] || [])
         res.learn.forEach((t) => cur.add(t))
         state.learned[c.b.id] = Array.from(cur)
-        persistSafe() // 学习落盘，异步不浮空
+        dirty = true
       }
     }
+    if (dirty) persistSafe() // 形态与清单落盘，异步不浮空
     writeHeartbeatIfOn("ok")
     return undefined
   }
@@ -336,16 +380,19 @@ export function apply(ctx, config) {
     }
   })
   state.guardReady = true
+  // 挂载即落一次心跳：loadedAt 的语义是「挂载或状态修复时刻」，只靠判定路径补写会让审计在「本次启动确实挂载了」时仍读不到时间戳。
+  writeHeartbeatIfOn("ok")
 
   // ---------- 可选心跳 ----------
   function writeHeartbeatIfOn(guardApi, extra) {
     const hb = valueOf(cfg.heartbeatFile) || ""
     if (!hb) return
-    // 常态 ok 零 I/O：先读后写，已是本版本 ok 就跳过（loadedAt=挂载或状态修复时刻，下界不是心跳时钟）
+    // 常态 ok 零 I/O：先读后写，本版本 ok 且已盖本次挂载时刻才跳过（loadedAt=挂载或状态修复时刻，下界不是心跳时钟）
+    // 少了 loadedAt 比对，跨启动的同版本 ok 会被永久跳过，audit 的主判定（loadedAt 早于 DSH 启动）就会把已挂载误报成未加载（2026-12-25 实测复现）
     if (guardApi === "ok" && !extra) {
       try {
         const cur = JSON.parse(readFileSync(hb, "utf8"))
-        if (cur && cur.plugin === NS && cur.version === VERSION && cur.guardApi === "ok") return
+        if (cur && cur.plugin === NS && cur.version === VERSION && cur.guardApi === "ok" && cur.loadedAt === state.mountedAt) return
       } catch { /* 缺失/损坏 → 下面重写 */ }
     }
     try {
@@ -364,14 +411,22 @@ export function apply(ctx, config) {
         else cases.push({ name, pass: false, detail: (r && r.detail) || ("got " + JSON.stringify(r && (r.code || r.allow))) })
       } catch (e) { cases.push({ name, pass: false, detail: String((e && e.message) || e) }) }
     }
-    const B1 = { id: "self-b", rel: "自检/builtin.md", mode: "builtin", enabled: true }
-    mk("无理由新增被拒", () => { const r = evaluate({ binding: B1, addedText: "## 新节\n正文\n", baseForCount: "# t\n", diskTplBase: "# t\n" }); return r.allow === false && r.code === "GATE-E-NO-REASON" ? true : { detail: "got " + (r.code || "allow") } })
-    mk("带理由新增放行", () => evaluate({ binding: B1, addedText: "## 新节\n理由: 自检\n", baseForCount: "# t\n", diskTplBase: "# t\n" }).allow === true)
-    const doc = "# 库\n\n## 2026-01-01 案\n- **结论**：A\n"
+    const B1 = { id: "self-b", rel: "自检/基础.md", mode: "followDoc", enabled: true }
+    const doc = "# 库\n\n## 2026-01-01 案\n- **结论**：A\n\n| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n"
     const B2 = { id: "self-f", rel: "自检/follow.md", mode: "followDoc", enabled: true }
-    mk("偏离既有样式被拒", () => { const r = evaluate({ binding: B2, addedText: "\n### 怪层级\n理由: 想加\n", baseForCount: doc, diskTplBase: doc, learned: [] }); return r.allow === false && r.code === "GATE-E-STYLE-DRIFT" ? true : { detail: "got " + (r.code || "allow") } })
-    mk("新格式声明学习放行", () => { const r = evaluate({ binding: B2, addedText: "\n### 怪层级\n理由: 新格式——自检\n", baseForCount: doc, diskTplBase: doc, learned: [] }); return r.allow === true && Array.isArray(r.learn) && r.learn.length >= 1 ? true : { detail: "got " + (r.code || "no-learn") } })
-    mk("patch 解析与拦截", () => { const segs = parsePatch("*** Begin Patch\n*** Update File: 自检/builtin.md\n@@\n+##### 过深\n+理由: 自检\n*** End Patch"); if (!segs.length) return { detail: "parse empty" }; const r = evaluate({ binding: B1, addedText: segs[0].text, baseForCount: "# t\n", diskTplBase: "# t\n" }); return r.allow === false && r.code === "GATE-E-HEADING-DEPTH" ? true : { detail: "got " + (r.code || "allow") } })
+    const ok = (r, code) => r.allow === false && r.code === code ? true : { detail: "got " + (r.code || "allow") }
+    const has = (r, code) => (r.notes || []).some((n) => n.code === code)
+    mk("标题越界被拒", () => ok(evaluate({ binding: B1, addedText: "# 再来一个H1\n正文\n", baseForCount: "# t\n", diskTplBase: "# t\n" }), "GATE-E-HEADING-DEPTH"))
+    mk("表格未收口被拒", () => ok(evaluate({ binding: B2, addedText: "| a | b \n", baseForCount: doc, diskTplBase: doc, learned: [] }), "GATE-E-TABLE-SHAPE"))
+    mk("同表列数不齐被拒", () => ok(evaluate({ binding: B2, addedText: "| 甲 | 乙 |\n|---|---|\n| 只有一格 |\n", baseForCount: doc, diskTplBase: doc, learned: [] }), "GATE-E-TABLE-COLS"))
+    mk("白名单模式仍拒机械违规", () => ok(evaluate({ binding: { id: "self-cw", rel: "自检/cw.md", mode: "custom", enabled: true, spec: { patterns: ["^.*$"] } }, addedText: "| a | b \n", baseForCount: doc, diskTplBase: doc }), "GATE-E-TABLE-SHAPE"))
+    mk("白名单外被拒", () => ok(evaluate({ binding: { id: "self-c", rel: "自检/c.md", mode: "custom", enabled: true, spec: { patterns: ["^#{2,3}\\s", "^-\\s"] } }, addedText: "1. 白名单里没有这种行\n", baseForCount: doc, diskTplBase: doc }), "GATE-E-STYLE-DRIFT"))
+    mk("理由行不再强制", () => evaluate({ binding: B1, addedText: "## 新节\n正文一句，不带理由。\n", baseForCount: "# t\n", diskTplBase: "# t\n" }).allow === true)
+    mk("真实风格新增放行", () => { const r = evaluate({ binding: B2, addedText: "- **换核定案（2026-12-26 拍板）**：拒绝权收窄到标题层级与表格结构，其余降级为清单，口径见插件开发环境手册第五节。\n", baseForCount: doc, diskTplBase: doc, learned: [] }); return r.allow === true && !r.notes ? true : { detail: (r.code || "allow") + " notes=" + ((r.notes || []).length) } })
+    mk("偏离骨架只记账不拦写", () => { const r = evaluate({ binding: B2, addedText: "1. 本文首次出现有序列表\n", baseForCount: doc, diskTplBase: doc, learned: [] }); return r.allow === true && has(r, "GATE-W-NEW-KIND") ? true : { detail: (r.code || "allow") + "/" + ((r.notes || []).map((n) => n.code).join(",")) } })
+    mk("已学形态不再重复提示", () => { const r = evaluate({ binding: B2, addedText: "1. 又一次有序\n", baseForCount: doc, diskTplBase: doc, learned: ["O."] }); return r.allow === true && !(r.notes || []).length ? true : { detail: (r.code || "allow") + " notes=" + ((r.notes || []).length) } })
+    mk("悬空路径记入清洗清单", () => { const r = evaluate({ binding: B2, addedText: "- 指针: D:/注定不存在/甲.md\n", baseForCount: doc, diskTplBase: doc, learned: [], exists: (x) => String(x).indexOf("注定不存在") < 0 }); return r.allow === true && has(r, "GATE-W-DEAD-REF") ? true : { detail: (r.code || "allow") + "/" + ((r.notes || []).map((n) => n.code).join(",")) } })
+    mk("patch 解析与拦截", () => { const segs = parsePatch("*** Begin Patch\n*** Update File: 自检/基础.md\n@@\n+##### 过深\n*** End Patch"); if (!segs.length) return { detail: "parse empty" }; return ok(evaluate({ binding: B1, addedText: segs[0].text, baseForCount: "# t\n", diskTplBase: "# t\n" }), "GATE-E-HEADING-DEPTH") })
     mk("guard 已挂载", () => state.guardReady === true)
     return { ok: cases.every((c) => c.pass), total: cases.length, passed: cases.filter((c) => c.pass).length, at: new Date().toISOString(), cases }
   }
@@ -385,9 +440,11 @@ export function apply(ctx, config) {
       bindings: state.bindings.map((b) => ({
         id: b.id, path: b.rel, label: b.label, mode: b.mode, enabled: b.enabled,
         exists: fileReadable(b.path) !== null, budget: b.budget, spec: b.spec,
-        rationaleKeys: b.rationaleKeys, learnedShapes: (state.learned[b.id] || []).length,
+        learnedShapes: (state.learned[b.id] || []).length,
         checks: (state.stats.byBinding || {})[b.id] || 0,
-        rules: rulesOf(b, (state.learned[b.id] || []).length)
+        pendingFindings: (state.findings[b.id] || []).length,
+        findings: (state.findings[b.id] || []).slice(0, 12),
+        rules: rulesOf(b)
       })),
       muted: mutedList()
     }
@@ -404,12 +461,11 @@ export function apply(ctx, config) {
     return out.sort((x, y) => (x.lastAt < y.lastAt ? 1 : -1)).slice(0, 12)
   }
   // 验收口径摘要：写前先读规则，不用撞了才知道（P3-H）
-  function rulesOf(b, learnedN) {
-    const keys = b.rationaleKeys && b.rationaleKeys.length ? b.rationaleKeys.join("/") : "理由/依据/原因/合并说明"
-    const base = b.mode === "builtin" ? "理由键=" + keys + "；标题限 h2–h4；表格 | 收口"
-      : b.mode === "custom" ? "理由键=" + keys + "；白名单 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条" + (b.spec && b.spec.headingMax ? "；标题≤h" + b.spec.headingMax : "")
-      : "理由键=" + keys + "；沿用本文骨架（已学 " + learnedN + " 形）"
-    return base + (b.budget ? "；预算 " + b.budget.hard + " 结构行（一进一出）" : "")
+  function rulesOf(b) {
+    const hard = b.budget ? "；预算 " + b.budget.hard + " 结构行（超线一进一出）" : ""
+    const mech = "拒：标题限 h2–h4（h1 不可再现）；表格 | 收口且同表列数一致"
+    if (b.mode === "custom") return mech + "；另加 spec.patterns 白名单 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条（叠加判定，越界即拒，放宽走面板）" + (b.spec && b.spec.headingMax ? "；标题≤h" + b.spec.headingMax : "") + hard
+    return mech + "。不拒：新开小节、改写既有条目、本文首次出现的标记类别、句式与标点差异，也不要求理由行——这些只记入待清洗清单。清单另含悬空路径引用，供定期淘汰合并" + hard
   }
 
   // ---------- 工作区文件搜索 ----------
@@ -507,7 +563,7 @@ export function apply(ctx, config) {
             for (const p of spec.patterns) { try { new RegExp(String(p)) } catch { return { ok: false, error: "spec.patterns 含非法正则: " + p } } }
           }
         }
-        rebuild(b.bindings, (b.learned && typeof b.learned === "object") ? b.learned : state.learned)
+        rebuild(b.bindings, (b.learned && typeof b.learned === "object") ? b.learned : state.learned, (b.findings && typeof b.findings === "object") ? b.findings : state.findings)
         await persist()
         return { ok: true, value: snapshot() }
       }]
@@ -521,18 +577,18 @@ export function apply(ctx, config) {
   ctx.inject(["tools"], (sctx) => {
     sctx.tools.register({
       name: "doc_gate_status",
-      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与格式来源模式、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。向受管文档写入前，先读 bindings 各项的 rules（验收口径摘要：理由键/格式来源/预算），按规则组织新增可免一轮拒绝。",
+      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与格式来源模式、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）、各绑定的 findings（待清洗清单）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。1.4 起闸只拒零歧义机械违规（标题越界、表格未收口、同表列数不齐、白名单外、超硬预算）；其余问题不拦写，累积进 bindings 各项的 findings 供定期清洗。做淘汰合并时先读 findings 拿清单（悬空路径、首次出现的标记类别），比人肉通读快。",
       parameters: {},
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },
       async execute() { return snapshot() }
     })
     sctx.tools.register({
       name: "doc_gate_bind",
-      description: "把一份已被反复维护的文本绑定进写入闸，并记录询问次数（回访协议）。模型可增绑，不可解绑/改模式/停用——放宽约束只能由人在面板操作。铁律：①新建文档一律不绑、不问——闸只护已成形的长期资产，珍贵是挣来的；②写入前调 doc_gate_status，若目标出现在 candidates 且 asked<2，才可询问用户是否纳入及格式来源（builtin=内置规范 / followDoc=沿用该文档既有格式，默认），问完立即用 outcome=asked 记录，用户同意则 outcome=bind 绑定，明确拒绝则 outcome=declined；③同一文档最多问两次，被明确拒绝一次即永久停问——尊重用户时间，不得变骚扰；④custom（自定义 spec）仅限用户明确要求且由用户在面板配置；⑤临时产物、一次性报告、任务日志永不询问；对受管文档走 apply_patch 时，理由行与新内容都须带 + 前缀（上下文行不计入新增）。",
+      description: "把一份已被反复维护的文本绑定进写入闸，并记录询问次数（回访协议）。模型可增绑，不可解绑/改模式/停用——放宽约束只能由人在面板操作。铁律：①新建文档一律不绑、不问——闸只护已成形的长期资产，珍贵是挣来的；②写入前调 doc_gate_status，若目标出现在 candidates 且 asked<2，才可询问用户是否纳入及格式来源（builtin=内置规范 / followDoc=沿用该文档既有格式，默认），问完立即用 outcome=asked 记录，用户同意则 outcome=bind 绑定，明确拒绝则 outcome=declined；③同一文档最多问两次，被明确拒绝一次即永久停问——尊重用户时间，不得变骚扰；④custom（自定义 spec）仅限用户明确要求且由用户在面板配置；⑤临时产物、一次性报告、任务日志永不询问。绑定后闸只拒零歧义机械违规，不再强制理由行入正文；风格与账实问题记入 findings 清单，由定期清洗处理，不要为通过闸而把内容降级成无标记散文。", 
       parameters: {
         path: { type: "string", required: true, description: "目标文本的绝对路径（.md/.markdown/.txt/.rst）" },
         outcome: { type: "string", description: "bind=用户同意受管（默认）；asked=已问过用户一次但未决定；declined=用户明确拒绝。asked/declined 只做记录不产生绑定" },
-        mode: { type: "string", required: true, description: "格式来源：builtin=内置规范（理由行必附、标题 h2–h4、表格 | 收口）；followDoc=沿用该文档既有格式" },
+        mode: { type: "string", description: "可省略，默认即结构闸（只拒机械违规并把风格差异记入清单）。原 builtin=内置规范已于 1.4 删除——它与默认判据完全同一套；custom 白名单只能由用户在面板配置，模型不可选" },
         reason: { type: "string", required: true, description: "为什么这份文档值得纳入受管——绑定也要理由，本闸吃自己的狗粮" }
       },
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },
@@ -554,17 +610,17 @@ export function apply(ctx, config) {
           return { ok: true, recorded: true, state: a, note: outcome === "declined" ? "已记录拒绝，此后不再就本文档打扰用户（用户主动要求时仍可面板绑定）" : "已记录询问 " + a.asked + "/" + ASK_MAX + "；若仍未决定，下次是最后机会" }
         }
         if (!TEXT_EXT.test(raw)) return { ok: false, error: "只收文本文档（.md/.txt/.rst/.adoc/.org 等）；程序、配置、数据与 Word 等二进制文档不收" }
-        if (mode !== "builtin" && mode !== "followDoc") return { ok: false, error: "模型侧只可绑 builtin 或 followDoc；custom 需用户在面板写 spec" }
+        if (mode && mode !== "followDoc" && mode !== "builtin") return { ok: false, error: "模型侧只能绑默认模式（builtin 已删除并归默认，custom 需用户在面板写 spec）" }
         if (reason.length < 2) return { ok: false, error: "reason 必填——绑定也要理由" }
         if (findTarget(raw, state.bindings)) return { ok: false, error: "该文件已受管（doc_gate_status 可查清单）" }
         const disk = fileReadable(raw)
         if (disk === null) return { ok: false, error: "闸是维护闸，不是出生证：新文档先自由写；开始长期维护、盘上已有内容后再来绑定" }
         if (countStructural(disk) < 1) return { ok: false, error: "该文件还没有任何结构性行（标题/列表/表格）——先写出骨架，值得长期维护再绑定" }
-        const item = { id: "m" + Date.now().toString(36), path: raw, mode, enabled: true, label: raw.split(/[\\/]/).pop() || raw, boundBy: "model", bindReason: reason }
-        rebuild(state.bindings.map(wire).concat([item]), state.learned)
+        const item = { id: "m" + Date.now().toString(36), path: raw, mode: "followDoc", enabled: true, label: raw.split(/[\\/]/).pop() || raw, boundBy: "model", bindReason: reason }
+        rebuild(state.bindings.map(wire).concat([item]), state.learned, state.findings)
         await persist()
         state.stats.binds = (state.stats.binds || 0) + 1
-        return { ok: true, bound: wire(state.bindings[state.bindings.length - 1]), note: mode === "followDoc" ? "首笔写入请带「理由:」行——新文档的首写即其格式定义" : "按内置规范验收：理由行必附、标题 h2–h4、表格 | 收口" }
+        return { ok: true, bound: wire(state.bindings[state.bindings.length - 1]), note: "已受管。1.4 口径：只拒标题越界与表格写坏；新开小节、改写既有条目、本文首次出现的标记类别均可正常写入，差异记入 findings 供定期清洗。正常写作即可，无需附加理由行。" }
       }
     })
   })

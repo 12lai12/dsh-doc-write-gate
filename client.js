@@ -2,7 +2,7 @@
 // 形态照本机已验证先例：__ModuleLoader__ 自包含工厂、require 仅宿主 react、无构建无裸 import。
 // 官方同风格 = --dsw-alias-* token + light-dark()/color-mix() 回退 + .5px 边框 + 类名前缀 dg-。
 // 布局约定（用户定案）：搜索只有一个输入框（名字→搜，绝对路径→直绑）；绑定按钮右列对齐；
-// 受管清单按三种格式来源分组：沿用既有格式 / 内置规范格式 / 自定义格式。
+// 受管清单按两态分组：结构闸（默认） / 白名单收紧（custom）。原内置规范模式与默认判据同一套，1.4 已删除。
 window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
   const React = require("react")
   const h = React.createElement
@@ -11,18 +11,17 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
   const T = ZH ? {
     panel: "写入闸", managed: "受管文档", searchPh: "输入文件名搜索，或直接粘贴绝对路径",
     bind: "绑定", boundTag: "已绑定", notFound: "没有匹配的文本文档（.md/.txt/.rst/.adoc/.org 等）",
-    modes: { followDoc: "沿用既有格式", builtin: "内置规范格式", custom: "自定义格式" },
+    modes: { followDoc: "结构闸（默认）", custom: "白名单收紧" },
     modeHint: {
-      followDoc: "新条目须与本文既有骨架一致；确属新样式时写「理由: 新格式——」可学进模板。",
-      builtin: "统一章程：理由行必附；标题 h2–h4；表格 | 收口；净删除永远放行。",
-      custom: "按每份文档的 spec.patterns 白名单验收（正则，逐行匹配新增结构行）。"
+      followDoc: "只拒机械违规：标题 h2–h4（h1 不可再现）、表格 | 收口且同表列数一致。新开小节、改写既有条目、首次出现的标记类别都不拦写，改记入待清洗清单。",
+      custom: "按本文 spec.patterns 白名单验收（正则逐行匹配新增结构行）。注意：白名单模式当前不叠加默认的标题与表格检查。"
     },
     groupEmpty: "此组暂无文档", enabled: "受管", disabled: "暂停", remove: "解绑",
     specEdit: "编辑 spec", specCheck: "校验", budget: "预算", budgetPh: "结构行上限（留空=关）",
     save: "保存", saved: "已保存", cancel: "取消", stats: "今日判定", denies: "拒绝",
     gateOn: "闸运行中", gateErr: "闸异常（已自动放行，请查日志）", version: "版本",
     mountedAt: "挂载于", channel: "通道", empty: "还没有受管文档。在上面搜索或粘贴路径绑定。",
-    gone: "文件当前读不到：绑定保留，恢复后可用", learned: "已学样式",
+    gone: "文件当前读不到：绑定保留，恢复后可用", learned: "已记形态", pending: "待清洗",
     candTitle: "反复写入、建议考虑纳入（同一文档最多问两次）", mute: "不再询问",
     mutedTitle: "已停问的候选（模型不再打扰，你仍可在这里绑定）", mutedTag: (a, d) => d > 0 ? "被拒绝" : "已问满 " + a + "/2",
     candMeta: (w, s) => "写入 " + w + " 次 · 结构行 " + s,
@@ -30,18 +29,17 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
   } : {
     panel: "Write Gate", managed: "Guarded files", searchPh: "Type a file name to search, or paste an absolute path",
     bind: "Bind", boundTag: "bound", notFound: "No text document matched (.md/.txt/.rst/.adoc/.org)",
-    modes: { followDoc: "Follow existing style", builtin: "Built-in format", custom: "Custom format" },
+    modes: { followDoc: "Structure gate (default)", custom: "Whitelist extra" },
     modeHint: {
-      followDoc: "New entries must match the file's existing skeleton; declare 「理由: 新格式」 to adopt a new one.",
-      builtin: "Charter: rationale required; headings h2–h4; tables pipe-aligned; pure deletions always pass.",
-      custom: "Validate against each file's spec.patterns whitelist (regex per added structural line)."
+      followDoc: "Blocks only mechanical breakage: headings h2–h4 (no new h1), tables pipe-aligned with matching columns. New sections, rewrites and first-time markers pass and go to the cleanup list.",
+          custom: "Validate added structural lines against this file's spec.patterns whitelist (regex per line). Note: whitelist mode currently skips the default heading and table checks."
     },
     groupEmpty: "none in this group", enabled: "active", disabled: "paused", remove: "Unbind",
     specEdit: "Edit spec", specCheck: "Validate", budget: "Budget", budgetPh: "structural-line cap (empty=off)",
     save: "Save", saved: "Saved", cancel: "Cancel", stats: "checks today", denies: "denied",
     gateOn: "gate running", gateErr: "gate error (calls passed, see logs)", version: "version",
     mountedAt: "mounted", channel: "channel", empty: "No guarded files yet. Search or paste a path above.",
-    gone: "file unreadable now; binding kept", learned: "learned",
+    gone: "file unreadable now; binding kept", learned: "recorded", pending: "to clean",
     candTitle: "Frequently written — consider guarding (asked at most twice)", mute: "Don't ask again",
     mutedTitle: "Muted candidates (the model won't ask again — you can still bind here)", mutedTag: (a, d) => d > 0 ? "declined" : "asked " + a + "/2",
     candMeta: (w, s) => w + " writes · " + s + " structural lines",
@@ -123,8 +121,8 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
       h("button", { key: m, className: b.mode === m ? "on" : "", onClick: () => patch({ mode: m }) }, T.modes[m]))
     const modeRow = h("div", { className: "dg-row" },
       h("div", { className: "dg-seg" }, modeButtons),
-      h("span", { className: "dg-hint" }, b.learnedShapes ? "(" + T.learned + " " + b.learnedShapes + ")" : ""))
-    const hintRow = h("div", { className: "dg-hint" }, T.modeHint[b.mode])
+      h("span", { className: "dg-hint" }, b.pendingFindings ? "(" + T.pending + " " + b.pendingFindings + " 条)" : (b.learnedShapes ? "(" + T.learned + " " + b.learnedShapes + ")" : "")))
+    const hintRow = h("div", { className: "dg-hint" }, T.modeHint[b.mode] || T.modeHint.followDoc)
     const budgetInput = h("input", {
       className: "dg-input", style: { width: 70, flex: "none" }, placeholder: T.budgetPh, value: budget,
       onChange: (e) => setBudget(e.target.value),
@@ -193,7 +191,7 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
       h("span", { className: "dg-path" }, f.path),
       f.bound ? h("span", { className: "dg-badge dg-btnfix" }, T.boundTag)
         : h("button", { className: "dg-btn dg-btnfix", onClick: () => { bindPath(f.path); closeSuggest() } }, T.bind))
-    const groups = ["followDoc", "builtin", "custom"].map((m) => {
+    const groups = ["followDoc", "custom"].map((m) => {
       const list = current.filter((b) => b.mode === m)
       return h("div", { key: m, className: "dg-group" },
         h("div", { className: "dg-sec" }, T.modes[m], h("span", { className: "dg-badge" }, String(list.length))),
