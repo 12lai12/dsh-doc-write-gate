@@ -94,7 +94,7 @@
   - **npm**：`dist-tags.latest = 1.5.0`。三条判据齐备——packument 含 1.5.0 且 latest 已切；线上 `dist.shasum` ＝ 本地 tarball SHA1 ＝ 下载件 SHA1（`875325c71e6f7bb78749601dd569521a5f8aa078`）；制品端点 GET 200。执行器为捆绑 node ＋ 临时解包的 npm-cli 12.2.3（本机无 npm CLI），`--userconfig` 隔离全局 npmrc。元数据切换有约 2 分钟延迟，**期间未重发**（后台轮询判据）。
   - **npmmirror**：PUT `/-/package/dsh-doc-write-gate/syncs` 受理，id `6b30e4f3726620cf26906d78`（state waiting）；追平复核判据见手册第五节。
   - **dsh-market**：收录 PR **#26157 已 MERGED**（本档案原记 open，已就地更正），故本次**新开 PR #27116**——fork 分支 `update-doc-write-gate-150`，commit `d77d847`，条目 blob `684d1cd2df76be9ac12229b04764a939e0808b4b`，仅改 `description.en`／`description.zh`（url／name／category 不变）。合并后由目录侧日探切安装源。**踩坑**：Contents API 的 PUT 必须打自己的 fork（`12lai12/awesome-dsh-plugin`），打上游同名路径虽可读却回 404。
-  - **凭据**：本次 npm 令牌由用户**直接贴在会话正文**（与既定「只落临时文件、不进对话」的纪律不符）——已提醒在账户侧轮换或撤销该令牌；临时 npmrc 与 npmcache 用后删除并核验不存在，仓库内 grep 令牌串 0 命中。
+  - **凭据（口径自 2026-12-27 变更）**：npm 令牌常驻 `工具\令牌\npm.md`（一行裸值，后缀 `.md`）——发布时读它拼临时 npmrc，用后只删 npmrc，**令牌文件常驻不删、不核验、不挂「待轮换」未结项**；本次临时 npmrc 与 npmcache 已删并核验不存在，仓库内 grep 令牌串 0 命中。纪律全文见 `plugin-release` 第一节。
 
 - **1.4.0（2026-12-26，npm＋GitHub＋dsh-market 三通道同发）**：
   - **GitHub**：`main → 63f4a57`，附身标签 `v1.4.0 → 63f4a57`；推送走 **SSH**（`git@github.com:12lai12/…`）——本机 git 配了 `url.https://ghfast.top/https://github.com/.insteadOf https://github.com/`，该加速代理**不收 push**，https 直推必失败；推后以 `ls-remote` 显式验 refs 为准（本地仓根本没有 remote 条目，只有一条 insteadOf，别指望 `git push origin`）。
