@@ -1,6 +1,6 @@
 # dsh-doc-write-gate · 项目档案
 
-> 本插件的项目账本：定位与宪章、副本花名册、版本流水、架构地图、验收口径、已知边界、发布状态、推广台账与未结事项。落位依据 `file-storage`（项目归属材料带 `dsh-doc-write-gate-` 前缀，住插件目录内）。跨插件通用的机制与环境事实不在本档，见 `文档\写入闸所管\插件开发环境手册.md`；发布流程本身见 `文档\写入闸所管\插件发布手册.md`。
+> 本插件的项目账本：定位与宪章、副本花名册、版本流水、架构地图、验收口径、已知边界、发布状态、推广台账与未结事项。落位依据 `file-storage`（项目归属材料带 `dsh-doc-write-gate-` 前缀，住插件目录内）。跨插件通用的机制与环境事实不在本档，见 `文档\写入闸所管\插件开发环境手册.md`；发布流程本身见 `plugin-release` 技能。
 > 2026-12-24 合并：原同目录并行的《项目档案-守文之闸.md》（独有内容为定位宪章、架构地图、验收口径、已知边界四节）并入本档后删除，本档为唯一正主。命名取意「守文之闸」＝守护长文之闸，保留作别名。
 
 ## 定位
@@ -41,6 +41,9 @@
 | 1.3.1 | 受管对象收紧为纯文本文档：白名单 md／markdown／mdown／mkd／txt／text／rst／adoc／asciidoc／org；bind 工具、面板 mutate、装载 normBinding 三道同验，历史脏绑定自动丢弃 |
 | 1.3.2 | ① 版本单源化——`VERSION` 改由 `package.json` 派生（`createRequire` 兜底字面量），selfcheck 加断言防复发；② bind 的 asked／declined 分支补目标校验（必须存在且是文本文档，程序／幽灵路径不占询问位）；③ 拒绝消息新增 `apply_patch` 的「+ 前缀」提示 |
 | 1.4.0 | **判据换核**（2026-12-26，本机实测驱动）：followDoc 的句式指纹判据退役——实测六份受管文档 94 条真实新增里 82 条（87%）需「理由: 新格式」自证才写得进，唯一形态占比 78–99%，判定实际退化为「句式标点撞库」；被拦后模型改往文末追加无标记散文，闸反在制造它想防的流水账。新判据 `structSig`（标记类别／缩进层级／标题深度／表列数）＋`contractOf`（本文契约）＋`raggedBlocks`（同表列数自洽）＋`extractRefs`（路径指针，宁漏不误）。拒绝码收窄为 HEADING-DEPTH／TABLE-SHAPE／**TABLE-COLS（新）**／STYLE-DRIFT（仅 custom，不再给新格式逃生口）／BUDGET／BAD-SPEC；NO-REASON 改为 `requireRationale` 开关（默认关），**不再强制理由行入正文**。新增 `findings` 待清洗清单（GATE-W-NEW-KIND／DEPTH-JUMP／TABLE-COLS／DEAD-REF），持久化第三通道、解绑即清、面板行显示条数；预算判定改「现有＋净增−净删」，parsePatch 随带删除行数；装载时丢弃旧版指纹形态（isSigShape 迁移）。回归 39/39，selfcheck／host-sim（新增 E12 自检真链路断言 11/11）／client-sim 全绿；README 中英＋MARKET-COPY 同步改写；**格式来源三态塌为两态**——builtin 与默认判据 100% 重合（同一套标题／表格检查，差别只在是否记清单），删除该选项，历史 `builtin` 绑定经 normBinding 与 judge 归一自动落默认（零迁移：本机运行态与 patch 种子 11 份全为 followDoc）；面板分组由三改二、模式按钮自动减一；`doc_gate_bind` 的 mode 改可选且模型侧不再询问格式来源；**同批三件一并落地**：① 格式来源三态塌为两态，builtin 因与默认判据 100% 重合而删除，面板「沿用既有格式」更名「结构闸（默认）」，custom 显示为「白名单收紧」；② custom 由「替代」改「叠加」——机械违规检查提到白名单之前，宽 spec 不再解除标题与表格保护（原 224 行提前 return 的分叉修掉，tests 新增 D5 焊住）；③ `requireRationale` 开关与 `GATE-E-NO-REASON` 码删除，`rationaleRe`／`DEFAULT_RATIONALE_KEYS`／绑定字段 `rationaleKeys` 透传一并退役（理由行是你实测证伪的东西，留开关等于给错误假设留后门）。selfcheck 加三条防回潮断言（NO-REASON 不得复活／模式两态／custom 走叠加），回归矩阵 39→40 项，面板自检 11→12 案 |\n| 1.3.3 | 外部测评采纳版（见下节）：观察键按工作区根解析、观察态跨重启、停问痕迹回看、默认理由键序、解绑清 learned 等；回归 28/28＋三仿真全绿；GitHub tag v1.3.3＋资产 30,605B |
+| 1.4.1 | 心跳默认落位（2026-12-27）：种子中性化把 `heartbeatFile` 置空后心跳静默断供、audit 误报 `[GATE未加载]`——留空语义由「不写」改为「默认 `<storeDir>/gate-heartbeat.json`」，观测面不再可静默关闭；audit／check-all 读点同批换址，待重启生效 |
+| 1.4.2 | **账实修盲＋删除侧账目**（2026-12-27，本机活体实测驱动）：① `refExists` 两条根因令悬空引用清单近乎全盲——盘符正则 `/^[a-z]:\//` 缺 `i`（文档按 Windows 惯例写大写 `D:\`，串因此掉进相对分支），而该分支依赖 `workspaceRegistry.list()`，本宿主**服务在场却返空**，旧代码遇空一律判「存在」。修法＝正则加 `i` 并认 UNC；新增 `refRoots()`，根清单为空时以「已绑定文档的祖先目录（盘符下第 1–4 层）」充当候选根（绑定路径必为绝对路径，工作区根必是其祖先）。② 新增删除侧账目 **`GATE-W-STRUCT-LOSS`**：一次提交净删 ≥2 个标题或 ≥8 个结构行即入 `findings`（只记不拦），补上「12-25 `tools.read` 静默截断致整档丢三个 `##` 节」这类事故在闸内零痕迹的缺口——判定核加 `countHeadings`、`parsePatch` 随带 `removedHeads`，`write`／`edit`／`apply_patch` 三入口全接，记账点在 `finish` 内故三种模式通用（custom 亦记）。③ README 中英与 `package.json` 描述同步（顺带改掉 1.4 遗留的「三种格式来源」旧表述），并写明 `GATE-W-DEPTH-JUMP` 的实际触发边界。回归 40→**48 项**（新增 I1–I8），selfcheck／host-sim 全绿（E12 断言改「全过＋下限」，不再写死案数）；另用挂载层复验脚本跑两形态宿主（根清单为空／根清单指向别处）验 A–J 十案，结果见「全量测试结论」；④ **edit 判定改「装回原文」口径**——旧写法只拿 `new_string` 片段与 `old_string` 作差，判定看到的是残缺行：提交 5 列表格行的前 4 列即被误记 `T4`（同日实测，改《现役插件》名册行时撞上），跨 old/new 边界拼出的行更完全不在眼里。修法＝在盘上定位 `old_string` 首次出现处、拼出合并全文再与磁盘做差（与 `write` 分支同口径），锚点找不到时退回片段判定 |
+| 1.5.0 | **命名与对外文案定版**（2026-12-27，用户判「结构闸／白名单收紧」两名不成立——默认模式同样在做结构闸，而白名单也不是「收紧」这么轻）：显示名改为**文档基线／显式规约**，统一术语「验收基准（baseline）」，内部 id `followDoc`／`custom` 不动（存储键与路由键，动则既有绑定全废）。改动面：`client.js` 两态名与 modeHint、`index.js` 两个工具 description 与 `rulesOf`、`locale` 两份 meta、README 中英（新增「验收基准／Validation baselines」对照节）、MARKET-COPY（新增「市场条目字段」节存中英 description 与三条「它会做什么」，编号重排为六节）。**顺带修一处反向文案**：面板 modeHint 自 1.4.0 起仍写「白名单模式当前不叠加默认的标题与表格检查」，与 1.4 实际行为完全相反——用户「定位感觉不准」的直觉即源于此。另删除市场简介里的变更日志口吻（「理由行不再强制」类历史句），只保留当下语义。**同批修掉三处随包本机痕迹与一处鲁棒性退化**（由发布前打包核验逼出）：① `judge.js` 的 `REF_ROOTS` 曾把本机工作区顶层目录名（文档／下载／工具／_dsh／我开发的插件）硬编码进判定核——换一台机器账实清单即天然失明，且把私人目录结构随包分发；改为 `extractRefs(text, rootNames)` 由调用方注入，未注入时只认盘符起手与 `./..` 起手（宁少认不误认），`refTopNames()` 从候选根现推名单，元字符经转义（tests 新增 C9–C11）。② `SKIP_DIRS` 去掉 `_dsh` 精确项，改由「以 `.` 或 `_` 起手即跳过」的前缀规则承担——**行为变更**：面板文件搜索不再进入 `_开发中` 一类目录，绑那里的文档请粘贴绝对路径（面板本就支持）。③ 复验暴露 `refRoots()` 兜底的祖先方向错了：旧写法从**盘符向下数固定四层**，绑定一深（如临时目录下）就取到 `C:/Users/18038/AppData/Local` 这类无关目录，导致 B 案相对路径由「漏判存在」退化为「漏抽取」；改为从**绑定文件所在目录向上取四级**，工作区根必在其祖先链上。复验脚本 A–J 十案恢复全中 |
 
 ## 架构地图
 
@@ -48,18 +51,19 @@
 - `lib/judge.js`（判定核）：纯函数零依赖——splitLines／countStructural／addedLines（多重集行差）／findTarget（绝对＋后缀匹配）／parsePatch（含 removed 计数）／**structSig／contractOf／raggedBlocks／extractRefs（1.4 新判据四件套）**／evaluate（两模式共用机械违规前置 → custom 叠加白名单 → followDoc 产 GATE-W 清单）。核的改动必配回归矩阵随动，故新增断言而非删除旧断言：A 基础口径／B 机械违规／C followDoc 契约记账／D custom／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学，共 40 项；D5 专测宽白名单不得解除机械保护。
 - `client.js`：`window.__ModuleLoader__` 工厂，require 仅宿主 react；三槽注册——`sidebar.panellist`（图标入口）＋`main`（整页，key＝入口 id 按 `#/panel/<id>` 接通）＋`plugins.row.config`（key＝`dsh-doc-write-gate#doc-write-gate`）。
 - 数据流：guard→judgeCall（命中绑定→读盘→evaluate→拒绝返话术／放行学模板）；未命中→watchObserve 计数→candidates；bind／note／mutate→rebuild＋persist。
-- 模式两态（1.4 起）：`followDoc`＝默认结构闸（绑定即得）；`custom`＝可选 spec 白名单收紧。未知值与历史 `builtin` 一律归默认。
+- 模式两态（1.4 起），**显示名 1.5.0 定版为「验收基准」两态**：`followDoc`＝**文档基线**（默认，基准由文档既有结构推导，新绑定一律此值）；`custom`＝**显式规约**（基准为面板声明的 spec.patterns，叠加于默认之上而非替代）。内部 id 自 1.0 起是 store.json 存储键与面板路由键，**改名只动显示文案、绝不动 id**，否则既有绑定全废。未知值与历史 `builtin` 一律归默认。
 - 默认理由键表（判定核 `DEFAULT_RATIONALE_KEYS`）：`理由`／`依据`／`原因`／`合并说明`，序＝理由居首（测评 P2-D 采纳）。
 
-## 验收口径（回归五件套）
+## 验收口径（回归六件套）
 
 执行器：捆绑 node（`C:/Users/18038/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe`），或 `ELECTRON_RUN_AS_NODE=1` ＋ 宿主可执行文件（本机无 PATH node）。
 
-1. `tests/run-tests.mjs` —— 判定核矩阵 40 项（A 基础口径含理由行不强制／B 机械违规含 TABLE-COLS／C followDoc 契约与清单记账／D custom 白名单叠加含 D5／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学）；
+1. `tests/run-tests.mjs` —— 判定核矩阵 48 项（A 基础口径含理由行不强制／B 机械违规含 TABLE-COLS／C followDoc 契约与清单记账／D custom 白名单叠加含 D5／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学／**I 删除侧账目与深度清单边界**）；
 2. `scripts/selfcheck.mjs` —— 静态断言（manifest 形状／无裸 import／inject 数组／两端路由契约／README 锚点／版本单源／防回潮：panellist 只挂图标、main 槽存在、出生证门槛、最多问两次、NO-REASON 不得复活、模式两态、custom 走叠加）；
 3. `scripts/client-sim.mjs` —— vm 仿真跑 client 工厂（ModuleLoader id、双槽注册、rowConfigKey、label 函数式）；
-4. `scripts/host-sim.mjs` —— mock ctx 真跑 apply ＋ guard 全链（A 装配／B 早退与盲区／C patch／D 围栏与降级落盘／D2 自检六案／E 回访协议七案）；
-5. 重启后人工点验：面板徽标、搜索联想、受管分组应为两态（结构闸／白名单收紧）、自检按钮 **12/12**（host-sim E12 已在真链路上断言案数与全过）；再验「真实新增不再被拦」——对受管文档新开一个小节、往既有表补一行、写一条带各种标点的长 bullet，三笔都应一次过；然后 `doc_gate_status` 看 findings 是否收到新形态与悬空路径。
+4. `scripts/host-sim.mjs` —— mock ctx 真跑 apply ＋ guard 全链（A 装配／B 早退与盲区／C patch／D 围栏与降级落盘／D2 自检真链路（1.4.2 起 15 案，断言改「全过＋下限 ≥12」）／E 回访协议七案）；
+5. `scripts/gate-verify.mjs` —— 挂载层活体复验（1.4.2 加入）：mock ctx 上跑真 guard，两形态宿主各验 A–H 八案（A 大写盘符悬空／B 相对路径悬空须记 DEAD-REF；C 存在路径不误报；D 净删三节、G 只掉 8 列表行、H patch 删两节须记 STRUCT-LOSS；E 单节改写不记新条；F 三类硬拒无回归；并断言零浮空 promise）。**判据**：两形态输出一致且 `浮空 promise ⟶ 无`。这条专补「单测过了但挂载层拿不到根清单」那类只在真装配里暴露的盲面。
+6. 重启后人工点验：面板徽标、搜索联想、受管分组应为两态（文档基线／显式规约）、自检按钮 **15/15**（host-sim E12 已在真链路上断言全过；案数随判据增补浮动，故只设下限）；再验「真实新增不再被拦」——对受管文档新开一个小节、往既有表补一行、写一条带各种标点的长 bullet，三笔都应一次过；然后 `doc_gate_status` 看 findings 是否收到新形态、悬空路径与净删账目（1.4.2 三类软项齐了才算过）。
 
 ## 已知边界
 
@@ -68,7 +72,11 @@
 - 相对路径按后缀最长匹配命中绑定，同名文件多工作区并存时取先绑者；重要文档用绝对路径。
 - `link:` 联接挂载态下 schemastery 解析失败→自动走文件通道（`configCapable:false` 属预期，不是故障）。
 - 已记形态与待清洗清单存插件侧（settings／store.json），不写入用户文档；解绑即清。1.3.x 遗留的句式指纹长串在 1.4 装载时被 isSigShape 过滤丢弃，等价于「已记形态从零开始」——本文第一次用到的标记类别会再提示一次，属预期。
+- **判定分片风险（1.4.2 已修）**：`edit` 若只提交一行的片段，旧口径会按片段判形态——表格行的部分列会被当成另一列数的表。修后按合并全文判，但**建议仍整行提交**：合并取的是 `old_string` 在盘上的首次出现，若你在一次提交里多处改动同一文档，非首处的那段仍按片段计。
 - 面板改绑定、改文件路径后**须完全重启 DSH**：运行态只在装载时读一次存储。
+- **`GATE-W-DEPTH-JUMP` 覆盖面比名字窄（2026-12-27 实测）**：判据要求新增标题深度 > 本文既有最深 +1，而 h5/h6 早在硬拒区间外被抢下——故只有**尚未出现过 h4** 的文档新增 h4 时才可能触发；文档一旦到过 h4，此项永久静默（实测：既有 h4 的文档写 h6 → 得 `GATE-E-HEADING-DEPTH`，清单不增）。1.4.2 只在 README 写明边界、不改判据：跳跃的信息量本就只在骨架未成形时存在，改成「局部父子错位」判定则要依赖已丢失的提交上下文。
+- **删除侧账目是痕迹不是保险**：`GATE-W-STRUCT-LOSS` 按净删计量（同提交一进一出不触发），只入清单不回滚；真丢内容仍靠 `_dsh\备份\` 前像。标题计数阈值为 2，正是为了不惊动「单节改名」这类正常维护。
+- 悬空引用判定仍受根清单制约：`refRoots()` 兜底取自**已绑定文档的祖先**，指向未绑定区域的相对指针照旧漏判（宁漏不误的原则未变）；宿主若哪天提供可用 `workspaceRegistry`，优先走宿主清单。
 
 ## 外部测评采纳（2026-12-24，v1.3.2 测评 → v1.3.3）
 
@@ -80,8 +88,16 @@
 
 ## 发布状态
 
+- **1.4.0（2026-12-26，npm＋GitHub＋dsh-market 三通道同发）**：
+  - **GitHub**：`main → 63f4a57`，附身标签 `v1.4.0 → 63f4a57`；推送走 **SSH**（`git@github.com:12lai12/…`）——本机 git 配了 `url.https://ghfast.top/https://github.com/.insteadOf https://github.com/`，该加速代理**不收 push**，https 直推必失败；推后以 `ls-remote` 显式验 refs 为准（本地仓根本没有 remote 条目，只有一条 insteadOf，别指望 `git push origin`）。
+  - **npm**：`dist-tags.latest = 1.4.0`。三条判据齐备——packument 含 1.4.0 且 latest 已切、线上 `dist.shasum` ＝ 本地 tarball SHA1 ＝ 下载件 SHA1（`e276ed49d5c9d78204af942c8954538192f1b95b`）、制品端点 GET 200。制品在发布后约 3 分钟（第 8 轮）才 200，属既有「边缘传播延迟」，**不可据此重发**。
+  - **发布方式变更（重要）**：向已有包追加版本**不能再走 1.3.2 那套手工整包 PUT**——registry 回 `403 You cannot publish over the previously published versions: 1.3.3`，即把原样带回的历史版本判成改写。本机无 npm CLI（`D:pnpm` 不存在、node 目录只有 node.exe），改为从 registry 取 `npm@12.2.3` tarball 解到临时目录，用捆绑 node 跑其 `bin/npm-cli.js publish <tgz> --userconfig <临时npmrc> --cache <临时cache>` 发布；`--no-git-checks` 在 npm 12 已是非法开关（EUNKNOWNCONFIG），须去掉。
+  - **随包内容修正**：`cordis.patch.yml` 此前带本机绝对路径（6 条绑定种子＋心跳路径）且已随 1.3.2/1.3.3 发出去过（撤不回，granular token 无删除权限）；1.4.0 起改为占位示例、`bindings: []`、`heartbeatFile: ''`，另修掉 selftest 用例里一处工作区路径——包内 grep 本机标识 **0 处**。本机绑定不受影响：通道 file 且存储有记录时挂载忽略 seed。`package.json` 补 `publishConfig`（手册第二节本有要求，此前缺失）。
+  - **dsh-market**：PR **#26157 仍 open**，按「同分支追加 commit 即更新 PR」用 GitHub Contents API 改写 fork 分支上的 `data/plugins/12lai12__dsh-doc-write-gate.yml`（新 commit `7bc471f8`，PR head 已随之更新、changed_files=1）；中英 description 换成 1.4 口径（只拦可机械证明的坏／风格与悬空引用改记清单／理由行不再强制）。未新建 PR、未动他人条目。**踩坑**：`git clone --depth 1` 该 fork 在本机 120s 不返，改走 Contents API 秒级完成。
+  - **npmmirror**：按手册 PUT `/-/package/dsh-doc-write-gate/syncs` 触发两次（`6b2f96b2`、`6b2f977e`，state waiting）。截至本条记录镜像 `latest` 仍为 **1.3.3**，国内侧（DSH 默认走镜像）安装暂取旧版，追平判据见手册第五节。
+  - **凭据纪律**：本次两枚令牌只落 `_dsh\临时\` 的三个临时文件（npm token、GH token、userconfig npmrc），发后已删除并核验不存在；未写进任何仓库文件、脚本、README、本档案或对话回显。GitHub 推送与 fork 改写分别走 SSH 密钥与 API。**待用户处置**：两枚令牌已在会话正文出现过，建议在账户侧轮换或撤销。
 - GitHub：已建 `github.com/12lai12/dsh-doc-write-gate`——main 首推 `af1e4d0`（20 文件）；release `v1.3.2`（id 495915991）挂资产 `dsh-doc-write-gate-1.3.2.tgz`（28,663B）；tag `v1.3.3` 挂资产 30,605B。
-- npm：已发布（2026-12-24）——因 npmjs 直连不稳改走 REST 三段式 PUT（不通期两次 PUT 悬置→带 `_id`／`readme` 的 PUT 返回 `success:true`→registry 生成 `0.0.0-stage` 占位＝已提交评审→数分钟后放行，`dist-tags.latest=1.3.2`）。踩坑四条已并入 `插件发布手册.md`（缺 `_id` 报 400、granular token 不能 unpublish、staged 期重发得 E409、tarball 边缘传播延迟）。
+- npm：已发布（2026-12-24）——因 npmjs 直连不稳改走 REST 三段式 PUT（不通期两次 PUT 悬置→带 `_id`／`readme` 的 PUT 返回 `success:true`→registry 生成 `0.0.0-stage` 占位＝已提交评审→数分钟后放行，`dist-tags.latest=1.3.2`）。踩坑四条当时并入《插件发布手册》（缺 `_id` 报 400、granular token 不能 unpublish、staged 期重发得 E409、tarball 边缘传播延迟）。
 - dsh-market：收录 PR **awesome-dsh-plugin/awesome-dsh-plugin#26157**（fork 分支 `add-doc-write-gate`，条目 commit d100059，category＝docs，含 guard／路由披露）。Discover 长描述取 `MARKET-COPY.md`。
 - 本机装载闭环：源码与安装副本同哈希、声明 1.3.3＝运行 1.3.3（2026-12-24 21:0x 重启后 `doc_gate_status` 现值，通道 file、五份绑定 exists 全 true、候选空、guardApi=ok）——发布验收的最后一步已完成。
 
@@ -90,6 +106,15 @@
 - 静态：单元 24/24（1.3.1 源码）、selfcheck／host-sim／client-sim 全绿。
 - 活体（挂载 1.3.0 期间）：候选／回访上限／出生证／拒绝矩阵／学习回环／apply_patch／统计／持久化全对；真实受管文档违规写被拒且零改动。
 - 已修的不符项：改写措辞、asked 校验、apply_patch 教学、版本漂移。如实保留的边界：管道外直改不覆盖（README 已声明）；面板死绑定标记已有（`client.js` 的 gone 徽章），非缺陷。
+
+### 活体实测（2026-12-27，v1.4.1 运行实例 → 改出 1.4.2）
+
+- 判定面 18 案（对《环境说明》真档下探针，跑完按 85,679B 备份原样复原，探针零残留、绑定数未变）：新增 h1／h5／h6 全拒；表格未收口拒；同表列数不齐拒；`apply_patch` 注入 h1 一样拒；新开小节、首次有序列表、新列数表格、非受管文件写入全放行——**拒绝权确实收窄到零歧义机械违规，换核目标兑现**。
+- 记账面查出两处：`GATE-W-DEAD-REF` 对大写盘符与相对路径**双漏报**（仅刻意写小写 `d:/` 才记上），根因即版本流水 1.4.2 ①；净删整节零记录（当时 `removedCount` 唯一消费点是默认关闭的预算）。两项均在 1.4.2 修掉。
+- 挂载层复验（两形态宿主 × A–J，即 `scripts/gate-verify.mjs`）：A 大写盘符悬空、B 相对路径悬空 → 均记 `GATE-W-DEAD-REF`；C 路径真实存在 → 不误报；D 净删三节 → 记 `GATE-W-STRUCT-LOSS`（R2/5）；G 只掉 8 列表行无标题 → 记（R0/8）；H patch 删两节 → 记（R2/2）；E 单节改写 → 不记新条；F 硬拒三类无回归；I `edit` 提交表格行片段不再误记列数；J `edit` 把三节并为一节 → 记 STRUCT-LOSS；全程零浮空 promise。
+- 绑定侧越权五案全拒且无副作用：已受管、模型偷设 `custom`、缺 reason、程序文件、无骨架新档。
+- 性能：50KB（85,679B）全文单次判定 **0.51ms**（`addedLines` 0.26 ＋ `contractOf` 0.26），对写入无感。
+- 状态面同源核对：`store.json` 6,636B ＋ `.bak` ＋ `.tmp` 原子写；心跳 `lastDeny` 与实测末次拒绝一致；`channel:file`／`configCapable:false` 属 `link:` 态预期。
 
 ## 收录推广台账（2026-12-24，三插件联合）
 
@@ -105,17 +130,19 @@
 
 ## 未结事项
 
-- **1.4.0 待办（本任务新增，2026-12-26）**：① 运行态仍是 1.3.3 旧核——**必须完全重启 DSH** 才按 1.4 判定（面板与装载只在启动时读一次存储），重启后按验收口径第 5 条点验；② 六份受管文档正文里 1.0–1.3 期间被强制写入的 **26 条「理由:」行**（环境说明／更新维护手册／插件开发环境手册／插件发布手册／现役插件／doc-work-本机口径）不会自动清除，等下一次定期清洗时一并处理——新核不再要求理由行，留着反而是最该被淘汰的那类元话语；③ 发布链未动：npm latest 仍是 1.3.2、GitHub tag 到 v1.3.3、dsh-market 条目描述为旧口径，是否发 1.4.0 待用户拍板（MARKET-COPY 已按新口径重写，发包时直接取用）；④ `audit.mjs` 与 check-all 若含「无理由新增被拒」类断言，需按 1.4 口径随动（本次未扫工作区级测试器）。
+- **1.4.0 待办（本任务新增，2026-12-26）**：① ~~运行态仍是 1.3.3 旧核~~ **已结案（2026-12-27）**：当天 08:0x 重启后 `doc_gate_status` 报运行版 **1.4.1**，判据换核已活体生效（本轮 18 案即跑在 1.4.1 上）；**1.4.2 同理待下一次完全重启才生效**——本会话内运行实例仍是 1.4.1，重启后按验收口径第 5 条点验（自检 15/15 ＋ 对受管文档写一条大写盘符悬空指针应进 `findings`）；② 受管文档正文里 1.0–1.3 期间被强制写入的「理由:」行不会自动清除（现存受管五份＝环境说明／更新维护手册／插件开发环境手册／现役插件／doc-work-本机口径；12-26 盘点时为六份 26 条，《插件发布手册》已废止删除、其内条目随册消失，剩余条数以清洗现扫为准），等下一次定期清洗时一并处理——新核不再要求理由行，留着反而是最该被淘汰的那类元话语；③ 发布链未动：**盘上已到 1.4.2，而 npm latest 仍是 1.3.2、GitHub tag 到 v1.3.3、dsh-market 条目为旧口径**——落后四个版本线，是否发 1.4.2 待用户拍板（走 `plugin-release` 技能；MARKET-COPY 已随 1.4.2 同步（清单码表与记账范围两处补 STRUCT-LOSS 与修盲说明），发包前只剩核对措辞）；④ `audit.mjs` 与 check-all 若含「无理由新增被拒」类断言，需按 1.4 口径随动（本次未扫工作区级测试器）。
 
+- **2026-12-26 发布知识单一入口改造**：《插件发布手册.md》已废止删除（原件留档 `_dsh\备份\插件发布手册.md-20261226-185830.md`，另有 12-24 两份历史副本），发布流程改由技能 `plugin-release` 承担——用户判断：同一主题两份正文既重复又耗上下文。已清活引用共 18 处：`presets.patch.yml` 工作区约定行、`check-all.mjs` 六处（含 DOC／SECTIONS 键、E数字种子判据、F 闸四案重写为五案）、`record-notes` 归位表三处、`file-storage` 落位行、本档四处、`doc-work` 归档档案一处、四份受管文档八处引用（全部经闸放行，顺带成为 1.4 的追加活体证据）。**待用户在面板解绑该文档的绑定**（现成死绑定 exists=false，模型侧不可解绑）。**待生效**：presets 的约定行改动需重跑 `_dsh\scripts\workspace\preset-apply.mjs` 或重启才进系统提示，否则模型仍被告知去读已删除的手册。skill 未吸收的约 20 条细则（凭据放置与令牌三要件、双仓 payload 对账、聚合站台账、发布物卫生、跨机四类坑）留在备份原件里，遇到再按节捞回并就地并入 skill。
 - 面板残留测试绑定 `mmy1cwfc2`（gate-test-A.md，文件已删→exists:false）：模型不可解绑，待用户在面板手动移除；两条测试询问计数（同文件与 `D:/不存在/幽灵.md`）留在 asked 表，500 键上限内无害。
 - ~~修码后完全重启 DSH，并用 `doc_gate_status` 核对运行版＝1.3.3~~ **已结案（2026-12-24 21:0x）**：重启后运行版＝1.3.3，版本单源生效的闭环证据到手。
-- 市场 PR #26157 合并状态待复核；合并后按下一次目录日探复核安装命令是否切成 npm 包名（判据见 `插件发布手册.md` 第六节）。
+- 市场 PR #26157 合并状态待复核；合并后按下一次目录日探复核安装命令是否切成 npm 包名（判据见 `plugin-release` 技能第五节）。
 - 2026-12-24 工作区文档治理：原受管文档《插件开发》改名为《现役插件》，另拆出《插件开发环境手册》《插件发布手册》两份并全部纳入绑定（用户拍板）；绑定种子（patch）与运行态 store 已同步为五份，**须完全重启 DSH 才按新清单判定**——重启前新路径暂无护。同目录并行的旧档案《项目档案-守文之闸.md》四节独有内容已并入本档，正式与 `_开发中` 两份原件删除（备份 `_dsh\备份\项目档案-守文之闸.md-20261224-180000.md`、`项目档案-守文之闸-稿-20261224-180000.md`）。
 - **2026-12-25 22:1x 心跳挂载落戳修码（待重启生效，建议随 1.3.4 发版）**：`index.js` 两处——① `state.guardReady = true` 后补 `writeHeartbeatIfOn("ok")`（挂载即落一次戳，兑现「loadedAt＝挂载或状态修复时刻」的自述语义）；② 跳过条件加 `&& cur.loadedAt === state.mountedAt`（原式只比版本号，跨启动的同版本 ok 被永久跳过）。症状实测：今日 13:03:32Z 已挂载（`doc_gate_status` 现值），心跳却停在 12-24 13:41Z，致 `audit.mjs` 主判定报 `[GATE未加载]`——**已挂载被误报成未加载**。处置：按状态修复语义手工补戳（前像 `_dsh\备份\gate-heartbeat-改前-20261225-221446.json`）→ `audit` exit=0；修码经 `node --check` 通过，装载副本因 junction 同源（36,914B）。**须完全重启 DSH 才载入新码**，重启后挂载自动落戳，不再需要手工。
 
 ## 同步口径
 
 - 正式 → 稿：源码与文档全量 Copy-Item ＋ Get-FileHash 逐一对齐（2026-12-24 合并旧档案后实测：两边共有文件全部同哈希、零差异；正式独有 `dsh-doc-write-gate-项目档案.md` 与 `.gitignore`，稿独有 `dsh-doc-write-gate-副本说明.md`）；**禁止反向（稿→正式）单飞**。
+- 2026-12-26：稿独有的《副本说明》已删并入本节——稿目录（`_开发中\dsh-doc-write-gate\`）角色＝开发草稿、非运行实例非发布源，同步只走正式→稿单向。
 - 回归执行器：本机无 PATH node，用 `ELECTRON_RUN_AS_NODE=1` ＋ `D:\DeepSeekharness\DeepSeek Harness.exe`（v24）跑 tests／scripts。
 
 ## 历史备份

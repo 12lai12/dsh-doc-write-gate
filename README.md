@@ -2,26 +2,43 @@
 
 <p align="center"><a href="README.zh.md">中文</a> | English</p>
 
-A write-protocol plugin for long-lived documents. When `write`, `edit`, or `apply_patch` adds net-new structural lines to a bound file, it **blocks only mechanically provable breakage** (heading out of range, a table torn apart, whitelist violation, hard budget overflow); stylistic drift and dangling references are never blocked — they accumulate in a **cleanup list** (`findings`) for your periodic consolidation pass. The trigger for using it is document lifespan (maintained across sessions), not model quality.
+A pre-write validator for documents that stay under maintenance across sessions. When `write`, `edit`, or `apply_patch` adds net-new structural lines — headings, list items, table rows — to a bound file, the gate **blocks only mechanically verifiable breakage** (heading out of range, a table torn apart, whitelist violation, hard budget overflow); stylistic drift and dangling references are never blocked — they accumulate in a **cleanup list** (`findings`) that you read during periodic consolidation. Scope: this plugin validates document **structure**, not content. It does not judge wording, accuracy, or taste, and it does not lock files — edits made outside the tool pipeline are not covered. The trigger for using it is document lifespan (maintained across sessions), not model quality.
 
 > v1.4 replaced the judging core. The previous followDoc mode compared new lines against a per-sentence fingerprint: measured on real documents under active maintenance, 87% of legitimate additions had to self-declare a format change before they could be written, and blocked models fell back to appending unmarked prose at the end of the file — which is exactly the rambling the gate was meant to prevent. Denials are now narrowed; everything else became a list.
 
 ## Features
 
-- Bound per file, works across workspaces: search by name in the panel (scans registered workspaces for .md/.txt/.rst) or paste an absolute path.
+- Bound per file, works across workspaces: search by file name in the panel (scans registered workspaces for .md/.txt/.rst, skipping directories whose name starts with `.` or `_`) or paste an absolute path.
 - **Blocks only unambiguous mechanical violations** (this is the default; the former built-in charter mode used the exact same rules and was removed in 1.4):
   - a new `#` H1 (one per document) or a heading deeper than h4;
   - a table row not closed with a pipe; a table block whose column counts disagree within one commit (it renders broken);
-  - custom spec (opt-in tightening): a `patterns` whitelist and optional `headingMax` **applied on top of** the default rules (the whitelist is set by a human — the gate never widens it on its own). A loose spec no longer removes heading and table protection.
+  - declared spec (opt-in tightening): a `patterns` rule set and optional `headingMax` **applied on top of** the baseline rules, never instead of them; the rule set is declared by a human in the panel and the gate never widens it. See [Validation baselines](#validation-baselines).
   - optional line budget: evaluated as `current + added − removed`, so an in-commit merge still fits (one in, one out).
-- **Default mode records instead of blocking**: the first appearance of a marker kind, a heading-depth jump, or a table whose column count matches no existing table all land in `findings`. The same shape is not reported twice.
-- **Reference check**: path/file pointers cited in new lines that do not exist on disk are recorded (`GATE-W-DEAD-REF`). Extraction is deliberately conservative — drive-letter or known top-level roots only, no globs — so it under-reports rather than nags.
-- Structural lines only (headings, list items, table rows); prose is untouched. Pure deletions, reordering (multiset diff yields nothing new) and demoting content out of structural lines always pass.
+- **The document baseline records instead of blocking**: the first appearance of a marker kind, a heading-depth jump, a table whose column count matches no existing table, or a commit that nets out two or more headings (or eight or more structural lines) all land in `findings`. The same shape is not reported twice.
+- **Reference check**: path/file pointers cited in new lines that do not exist on disk are recorded (`GATE-W-DEAD-REF`). Extraction is deliberately conservative — drive-letter or known top-level roots only, no globs — so it under-reports rather than nags. When the host exposes no workspace list, candidate roots fall back to the ancestors of bound files (fixed in 1.4.2: an uppercase drive letter used to slip past the absolute-path test and leave this check nearly blind).
+- Judged against the resulting text, not the submitted fragment: an `edit` is reinserted into the file on disk before the diff is taken (since 1.4.2), so submitting part of a table row is no longer mistaken for a table of another width.
+- Structural lines only (headings, list items, table rows); prose is untouched. Deletions, reordering (multiset diff yields nothing new) and demoting content out of structural lines always pass — a large net deletion is only listed, never blocked, because merging sections is exactly what a cleanup pass does.
 - Structured rejection text: code + offending lines + fix. A denial does not end the model's turn; resubmit after fixing.
 - Single source of truth: the panel and `doc_gate_status` read the same snapshot (version, bindings, day counters, last denial, per-binding `findings` and `rules`). The heartbeat file is an optional advanced knob.
 - State lives plugin-side and never enters the managed document: settings when installed from npm (no restart to persist), `~/.dsh/doc-write-gate/store.json` in linked development mode. The cleanup list follows the same rule and is cleared on unbind.
 - No mandatory rationale line, and no switch for it either. "every addition must carry a rationale" is a cleanup-time judgement, not a mechanically provable violation; the short-lived `requireRationale` flag was removed along with the charter mode.
 - Internal errors fail open: the write goes through and the failure is flagged.
+
+## Validation baselines
+
+Every binding is judged against a **baseline**: the definition of which shapes this file may contain. Two are available, selected per file in the panel.
+
+| | Document baseline (default) | Declared spec |
+|---|---|---|
+| Internal id | `followDoc` | `custom` |
+| Where the baseline comes from | derived automatically from the file's existing structure on disk | declared by you as `spec.patterns` (one regex per added structural line) with optional `headingMax` |
+| A shape the file has never used | written; recorded once as `GATE-W-NEW-KIND`, `GATE-W-TABLE-COLS` or `GATE-W-DEPTH-JUMP` | rejected as `GATE-E-STYLE-DRIFT`; nothing is recorded |
+| Maintenance cost | none — it tracks the document as the document grows | manual — the rule set has to be extended as the document evolves |
+| Heading and table checks | in force | in force as well: since 1.4 a declared spec is layered on top, it never replaces them |
+| Who may change it | the gate binds new files this way, and a model may only ever bind this | panel only; a model cannot select, widen or unbind it |
+| Use it for | living documents: knowledge bases, project archives, handbooks | frozen formats: delivery templates, ledgers with a fixed header, files where a new shape is itself the signal you want |
+
+Two consequences worth knowing before you pick. A permissive rule set is not a disabled gate: with `patterns: ["^.*$"]` the heading and table checks still reject breakage, only the whitelist becomes inert. And a rule set that lags behind the document will keep refusing valid edits — for a file still growing, stay on the document baseline.
 
 ## Requirements & Install
 
@@ -30,7 +47,7 @@ A write-protocol plugin for long-lived documents. When `write`, `edit`, or `appl
 
 ## Usage
 
-1. Open the gate panel from the left rail: search or paste a path → bind and you get the default gate; tighten with a budget or a spec whitelist only if you need it.
+1. Open the gate panel from the left rail: search or paste a path → bind, and the file lands on the document baseline. Switch a file to a declared spec, set a budget, or add `headingMax` only when you actually need the format frozen — and keep the rule set updated afterwards.
 2. From then on hard violations get rejected; ordinary maintenance (adding an entry, opening a section, correcting an old conclusion) goes through untouched.
 3. Before a cleanup pass, have the model call `doc_gate_status` and read each binding's `findings` — dangling paths and newly introduced shapes pile up there, and working the list beats rereading the whole file.
 
@@ -40,7 +57,7 @@ The real decay in cross-session documents is global: entries that should be merg
 
 - **Rejected at write time**: anything mechanically provable to be broken.
 - **Recorded after the write**: anything a human must judge.
-- **Always allowed**: deleting, merging, reordering — the cleanup actions themselves.
+- **Always allowed**: deleting, merging, reordering — the cleanup actions themselves. A commit that removes two or more headings is listed, so an accidental truncation leaves a trace instead of vanishing unnoticed.
 
 ## Revisit Protocol (new files and the asking cap)
 
@@ -69,9 +86,10 @@ List codes (write succeeds; accumulated in `findings`):
 | Code | Meaning |
 |---|---|
 | GATE-W-NEW-KIND | First use of a marker kind in this document |
-| GATE-W-DEPTH-JUMP | Heading nested deeper than the document has ever gone |
+| GATE-W-DEPTH-JUMP | Heading nested deeper than one level past the document's own deepest — observable only while the document has not yet reached h4, since h5+ is denied outright |
 | GATE-W-TABLE-COLS | New table matches no existing column count (possibly an orphan row) |
 | GATE-W-DEAD-REF | A path cited in the new content does not exist |
+| GATE-W-STRUCT-LOSS | One commit nets out two or more headings, or eight or more structural lines — check it was not an accidental truncation |
 
 ## Boundaries
 
@@ -84,7 +102,7 @@ List codes (write succeeds; accumulated in `findings`):
 
 ## Advanced Config (cordis.patch.yml `config`)
 
-`bindings` (seed on first mount), `heartbeatFile` (optional), `storeDir` (file channel directory, default `~/.dsh/doc-write-gate`).
+`bindings` (seed on first mount), `heartbeatFile` (default: `<storeDir>/gate-heartbeat.json`), `storeDir` (file channel directory, default `~/.dsh/doc-write-gate`).
 
 ## License
 

@@ -1,6 +1,6 @@
 // doc-write-gate v1.4 判定核回归 —— node tests/run-tests.mjs，全绿打 OK，否则退出码 1
 // 1.4 口径：拒绝权只留零歧义机械违规（标题越界·表格未收口·同表列数不齐·白名单外·超硬预算）；骨架差异与账实降级为 notes 清单。
-import { evaluate, findTarget, addedLines, parsePatch, countStructural, structSig, raggedBlocks, extractRefs, shape } from "../lib/judge.js"
+import { evaluate, findTarget, addedLines, parsePatch, countStructural, countHeadings, structSig, raggedBlocks, extractRefs, shape } from "../lib/judge.js"
 import assert from "node:assert/strict"
 
 let pass = 0, fail = 0
@@ -108,6 +108,20 @@ check("C8 extractRefs 宁漏不误：含通配与空格的串不收", () => {
   assert.ok(!refs.some((s) => s.includes("*")))
   assert.ok(refs.some((s) => s.endsWith("/文档")))
 })
+check("C9 未注入根名单时相对串不抽（判定核不再自带目录名）", () => {
+  const refs = extractRefs("- 见 `docs/知识.md` 与 `./相对.md`\n")
+  assert.ok(!refs.some((s) => s.startsWith("docs/")), "硬编码根已移除")
+  assert.ok(refs.some((s) => s === "./相对.md"), "./ 起手恒认")
+})
+check("C10 注入根名单后该根起手才认", () => {
+  const refs = extractRefs("- 见 `docs/知识.md` 与 `notes/其他.md`\n", ["docs"])
+  assert.ok(refs.some((s) => s === "docs/知识.md"))
+  assert.ok(!refs.some((s) => s === "notes/其他.md"))
+})
+check("C11 注入名含正则元字符不致崩", () => {
+  const refs = extractRefs("- 见 `a+b/x.md`\n", ["a+b"])
+  assert.ok(refs.some((s) => s === "a+b/x.md"))
+})
 
 // —— D. custom 白名单（越界仍拒，不再给新格式逃生口） ——
 check("D1 白名单外 → DRIFT 且新格式声明无效", () => {
@@ -204,6 +218,43 @@ check("H2 普通 write 拒绝不带补丁提示", () => {
 check("H3 列数不齐的拒绝给出改法", () => {
   const r = evaluate({ binding: B({ mode: "followDoc" }), addedText: "| 甲 | 乙 |\n|---|---|\n| 一格 |\n", baseForCount: "", diskTplBase: "" })
   assert.ok(r.msg.includes("统一") || r.msg.includes("空一行"))
+})
+
+// —— I. 1.4.2 删除侧账目（只记不拦） ——
+check("I1 countHeadings 只数标题行", () => {
+  assert.equal(countHeadings("# 库\n## 节\n- 条目\n| a | b |\n正文\n"), 2)
+})
+check("I2 parsePatch 带出删除的标题数", () => {
+  const segs = parsePatch("*** Begin Patch\n*** Update File: 文档/a.md\n@@\n-## 旧节\n-正文\n-| 甲 | 乙 |\n+## 新节\n*** End Patch")
+  assert.equal(segs[0].removedHeads, 1); assert.equal(segs[0].removed, 2)
+})
+check("I3 净删两个标题 → 放行并记 STRUCT-LOSS", () => {
+  const r = evaluate({ binding: B({ mode: "followDoc" }), addedText: "", baseForCount: "", diskTplBase: "", learned: [], removedCount: 5, removedHeadings: 2 })
+  assert.equal(r.allow, true); assert.ok(hasNote(r, "GATE-W-STRUCT-LOSS"))
+})
+check("I4 单节改写 → 不惊动删除清单", () => {
+  const disk = "# 库\n## 节\n- 既有条目\n"
+  const r = evaluate({ binding: B({ mode: "followDoc" }), addedText: add(disk + "\n- 新增一条\n", disk), baseForCount: disk, diskTplBase: disk, learned: ["L0-"], removedCount: 1, removedHeadings: 1 })
+  assert.equal(r.allow, true); assert.ok(!(r.notes || []).some((n) => n.code === "GATE-W-STRUCT-LOSS"))
+})
+check("I5 无标题净损但掉 8 结构行 → 记 STRUCT-LOSS", () => {
+  const r = evaluate({ binding: B({ mode: "followDoc" }), addedText: "", baseForCount: "", diskTplBase: "", learned: [], removedCount: 8, removedHeadings: 0 })
+  assert.ok(hasNote(r, "GATE-W-STRUCT-LOSS"))
+})
+check("I6 custom 模式同样记删除账（叠加而非替代）", () => {
+  const r = evaluate({ binding: B({ mode: "custom", spec: { patterns: ["^.*$"] } }), addedText: "", baseForCount: "", diskTplBase: "", learned: [], removedCount: 0, removedHeadings: 3 })
+  assert.equal(r.allow, true); assert.ok(hasNote(r, "GATE-W-STRUCT-LOSS"))
+})
+check("I7 h5 新增仍走硬拒而非深度清单", () => {
+  const disk = "# 库\n## 节\n#### 深\n"
+  const r = evaluate({ binding: B({ mode: "followDoc" }), addedText: "##### 又深\n", baseForCount: disk, diskTplBase: disk, learned: [] })
+  assert.equal(r.allow, false); assert.equal(r.code, "GATE-E-HEADING-DEPTH")
+})
+check("I8 深度清单仅在文档未达 h4 时可见", () => {
+  const shallow = "# 库\n## 节\n", deep = "# 库\n#### 节\n"
+  const a = evaluate({ binding: B({ mode: "followDoc" }), addedText: "#### 跳到四级\n", baseForCount: shallow, diskTplBase: shallow, learned: [] })
+  const b = evaluate({ binding: B({ mode: "followDoc" }), addedText: "#### 又一个四级\n", baseForCount: deep, diskTplBase: deep, learned: [] })
+  assert.ok(hasNote(a, "GATE-W-DEPTH-JUMP")); assert.ok(!(b.notes || []).some((n) => n.code === "GATE-W-DEPTH-JUMP"))
 })
 
 console.log("== " + pass + " 过 / " + fail + " 败 ==")

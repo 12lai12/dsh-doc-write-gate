@@ -2,7 +2,7 @@
 # 行 id 即存储命名空间，也是插件页行配置 key 的后半段（dsh-doc-write-gate#doc-write-gate）。
 # config 字段（日常配置走左栏「写入闸」面板，本文件只放种子与高级项）：
 #   bindings       首次挂载的种子绑定（存储通道已有记录时忽略）：[{ path, mode, label?, budget?, spec? }]
-#   heartbeatFile  可选心跳文件绝对路径；留空不写（状态由面板与 doc_gate_status 同源提供）
+#   heartbeatFile  可选心跳文件绝对路径；留空＝默认写 <storeDir>/gate-heartbeat.json（v1.4.1：观测面恒落，audit 是硬消费方）
 #   storeDir       文件通道目录；留空＝默认 ~/.dsh/doc-write-gate（settings 通道可用时文件仅作降级备份）
 # 本文件随包分发，故只给占位示例、不含任何真实机器路径；本机实际清单在面板与运行态存储里维护。
 - insert:

@@ -10,12 +10,12 @@
 // - 崩溃类根除：宿主对 unhandledRejection 是 fatal（dsh-app-boot 全局监听→exit 1）。本文件内
 //   任何 promise 必须 await 或 .catch；mutate 失败只降级、不上抛。
 // - 路由：webServer.register({kind:"exact"})，一条一个 effect；强制 POST+JSON+同源围栏
-// - 状态：doc_gate_status 工具与面板同源；心跳文件仍为可选高级项
+// - 状态：doc_gate_status 工具与面板同源；心跳恒写（v1.4.1：留空＝默认 <storeDir>/gate-heartbeat.json，中性化迁移不再断观测面）
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { createRequire } from "node:module"
-import { evaluate, findTarget, addedLines, countStructural, parsePatch, splitLines, pathKey } from "./lib/judge.js"
+import { evaluate, findTarget, addedLines, countStructural, countHeadings, parsePatch, splitLines, pathKey } from "./lib/judge.js"
 
 // —— 守卫式取 schemastery（失败=降级，不是错误） ——
 let z = null
@@ -32,7 +32,7 @@ export const inject = ["tools", "webServer", "settings", "workspaceRegistry"]
 // 版本单一来源：以 package.json 为准，字面量仅读包失败时兜底（治 1.3.0/1.3.1 双轨漂移，selfcheck 断言一致）
 let PKG_VERSION = ""
 try { PKG_VERSION = createRequire(import.meta.url)("./package.json").version || "" } catch { /* 读不到回落字面量 */ }
-const VERSION = PKG_VERSION || "1.4.0"
+const VERSION = PKG_VERSION || "1.5.0"
 const NS = "doc-write-gate"
 const ROUTE = "/api/doc-write-gate"
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"])
@@ -301,16 +301,52 @@ export function apply(ctx, config) {
   }
 
   // ---------- 判定 ----------
-  // 账实校验的存在性判定：绝对路径直取，相对路径按工作区根逐个试（与候选端同一口径）。
-  // 拿不到根清单时一律视为存在——宁可漏报，不可误报。
+  // 账实校验的存在性判定：绝对路径直取，相对路径按候选根逐个试（与候选端同一口径）。
+  // 拿不到任何候选根时一律视为存在——宁可漏报，不可误报。
+  // 根清单：宿主 workspaceRegistry 优先。1.4.2 起加兜底——本宿主实测该服务在场却 list() 为空
+  // （searchFiles 侧同口径早有提示文案），旧写法因此让全部相对引用与大写盘符串一律判「存在」，
+  // 账实清单近乎全盲（2026-12-27 实测）。兜底改用「已绑定文档的祖先目录」当候选根：
+  // 绑定路径必为绝对路径，工作区根必是它的祖先，取盘符下第 1–4 层足以覆盖本机受管文档形态。
+  function refRoots() {
+    let roots = []
+    try { roots = (ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === "function" ? ctx.workspaceRegistry.list() : []).map((w) => w && w.path).filter(Boolean) } catch { roots = [] }
+    const out = []
+    const push = (p) => { const q = String(p || "").replace(/[\\/]+/g, "/"); if (q && q !== "/" && !/^[a-z]:\/$/i.test(q) && !out.some((x) => pathKey(x) === pathKey(q))) out.push(q) }
+    for (const r of roots) push(r)
+    if (out.length) return out
+    for (const b of state.bindings) {
+      const p = String(b.path || "").replace(/[\\/]+/g, "/")
+      const segs = p.split("/").filter(Boolean)
+      const drive = /^[a-z]:$/i.test(segs[0])
+      if (!drive && !p.startsWith("/")) continue
+      let acc = drive ? segs[0] + "/" : "/"
+      const chain = []
+      for (const s of segs.slice(1, -1)) { acc = (acc.endsWith("/") ? acc : acc + "/") + s; chain.push(acc) }
+      // 从绑定文件所在目录逐级向上取最多四级：工作区根必是其祖先，且通常就在近旁。
+      // 旧写法从盘符向下数固定层数，绑定一深就取到无关目录（1.5.0 复验时暴露，见项目档案）。
+      for (const c of chain.slice(-4)) push(c)
+    }
+    return out
+  }
+  // 顶层目录名单（1.5.0）：判定核不再自带工作区目录名，改由候选根现推——换机器即换名单，
+  // 随包文件里也不留任何本机私有目录名。取候选根的路径段（含根自身 basename 与其上一级）。
+  function refTopNames() {
+    const names = new Set()
+    for (const rt of refRoots()) {
+      const segs = String(rt).replace(/[\\/]+/g, "/").split("/").filter(Boolean)
+      for (const s of segs.slice(-2)) if (s && !/^[a-z]:$/i.test(s) && s.length > 1) names.add(s)
+    }
+    return Array.from(names)
+  }
   function refExists(ref) {
     const s = String(ref || "").trim().replace(/[\\/]+/g, "/").replace(/\/$/, "")
     if (!s) return true
-    if (/^[a-z]:\//.test(s) || s.startsWith("/")) { try { statSync(s); return true } catch { return false } }
-    let roots = []
-    try { roots = (ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === "function" ? ctx.workspaceRegistry.list() : []).map((w) => w && w.path).filter(Boolean) } catch { return true }
+    // 盘符正则必须带 i：文档按 Windows 惯例写大写 D:\，旧写法 /^[a-z]:\// 不认，
+    // 大写串会掉进相对分支再被空根清单兜成「存在」——与上一条同因，实测于 2026-12-27。
+    if (/^[a-z]:\//i.test(s) || s.startsWith("//") || s.startsWith("/")) { try { statSync(s); return true } catch { return false } }
+    const roots = refRoots()
     if (!roots.length) return true
-    for (const rt of roots) { try { statSync(join(rt, s)); return true } catch { /* 换下一个根 */ } }
+    for (const rt of roots) { try { statSync(join(rt, s)); return true } catch { /* 换下一个候选根 */ } }
     return false
   }
   function judgeCall(execution) {
@@ -322,10 +358,11 @@ export function apply(ctx, config) {
     const cases = []
     let dirty = false
     let removed = 0
+    let removedHeads = 0
     if (execution.name === "apply_patch") {
       for (const seg of parsePatch(String(args.input || ""))) {
         const b = findTarget(seg.file, state.bindings)
-        if (b) cases.push({ b, added: seg.text, removed: seg.removed || 0, disk: fileReadable(b.path), via: execution.name })
+        if (b) cases.push({ b, added: seg.text, removed: seg.removed || 0, removedHeads: seg.removedHeads || 0, disk: fileReadable(b.path), via: execution.name })
       }
       if (!cases.length) { watchObserve(execution); return undefined }
     } else {
@@ -337,18 +374,31 @@ export function apply(ctx, config) {
         const content = typeof args.content === "string" ? args.content : ""
         added = disk === null ? content : addedLines(content, disk)
         removed = disk === null ? 0 : Math.max(0, countStructural(disk) - countStructural(content))
+        removedHeads = disk === null ? 0 : Math.max(0, countHeadings(disk) - countHeadings(content))
       } else {
         const os = String(args.old_string || ""), ns = String(args.new_string || "")
-        added = addedLines(ns, os)
-        removed = Math.max(0, countStructural(os) - countStructural(ns))
+        // 1.4.2：edit 改按「把 new_string 装回磁盘原文后的全文」算新增行。旧写法只拿 new_string 片段作差，
+        // 于是判定看到的是残缺行——提交 5 列表格行的前 4 列即被误记 T4（2026-12-27 实测），跨 old/new 边界
+        // 拼成的行更是完全不在眼里，与 write 分支（整篇对盘做差）不同口径。锚点找不到时退回片段口径。
+        let merged = null
+        if (disk !== null && os) { const at = disk.indexOf(os); if (at >= 0) merged = disk.slice(0, at) + ns + disk.slice(at + os.length) }
+        if (merged !== null) {
+          added = addedLines(merged, disk)
+          removed = Math.max(0, countStructural(disk) - countStructural(merged))
+          removedHeads = Math.max(0, countHeadings(disk) - countHeadings(merged))
+        } else {
+          added = addedLines(ns, os)
+          removed = Math.max(0, countStructural(os) - countStructural(ns))
+          removedHeads = Math.max(0, countHeadings(os) - countHeadings(ns))
+        }
       }
-      cases.push({ b, added, removed, disk, via: execution.name })
+      cases.push({ b, added, removed, removedHeads, disk, via: execution.name })
     }
     for (const c of cases) {
       state.stats.checked++
       state.stats.byBinding[c.b.id] = (state.stats.byBinding[c.b.id] || 0) + 1
       if (c.disk === null) state.stats.unreadable = (state.stats.unreadable || 0) + 1 // 降级判定显式计数（followDoc 读不到盘时只查理由）
-      const res = evaluate({ binding: c.b, addedText: c.added, baseForCount: c.disk, diskTplBase: c.disk, learned: state.learned[c.b.id] || [], via: c.via, exists: refExists, removedCount: c.removed || 0 })
+      const res = evaluate({ binding: c.b, addedText: c.added, baseForCount: c.disk, diskTplBase: c.disk, learned: state.learned[c.b.id] || [], via: c.via, exists: refExists, removedCount: c.removed || 0, removedHeadings: c.removedHeads || 0, refRootNames: refTopNames() })
       if (!res.allow) {
         state.stats.denied[res.code] = (state.stats.denied[res.code] || 0) + 1
         writeHeartbeatIfOn("ok", { lastDeny: res.code, lastDenyAt: new Date().toISOString() })
@@ -383,9 +433,9 @@ export function apply(ctx, config) {
   // 挂载即落一次心跳：loadedAt 的语义是「挂载或状态修复时刻」，只靠判定路径补写会让审计在「本次启动确实挂载了」时仍读不到时间戳。
   writeHeartbeatIfOn("ok")
 
-  // ---------- 可选心跳 ----------
+  // ---------- 心跳（恒写；v1.4.1 起留空＝默认 storeDir，audit 是硬消费方，不再静默断供） ----------
   function writeHeartbeatIfOn(guardApi, extra) {
-    const hb = valueOf(cfg.heartbeatFile) || ""
+    const hb = String(valueOf(cfg.heartbeatFile) || "").trim() || join(storeDir, "gate-heartbeat.json")
     if (!hb) return
     // 常态 ok 零 I/O：先读后写，本版本 ok 且已盖本次挂载时刻才跳过（loadedAt=挂载或状态修复时刻，下界不是心跳时钟）
     // 少了 loadedAt 比对，跨启动的同版本 ok 会被永久跳过，audit 的主判定（loadedAt 早于 DSH 启动）就会把已挂载误报成未加载（2026-12-25 实测复现）
@@ -427,6 +477,9 @@ export function apply(ctx, config) {
     mk("已学形态不再重复提示", () => { const r = evaluate({ binding: B2, addedText: "1. 又一次有序\n", baseForCount: doc, diskTplBase: doc, learned: ["O."] }); return r.allow === true && !(r.notes || []).length ? true : { detail: (r.code || "allow") + " notes=" + ((r.notes || []).length) } })
     mk("悬空路径记入清洗清单", () => { const r = evaluate({ binding: B2, addedText: "- 指针: D:/注定不存在/甲.md\n", baseForCount: doc, diskTplBase: doc, learned: [], exists: (x) => String(x).indexOf("注定不存在") < 0 }); return r.allow === true && has(r, "GATE-W-DEAD-REF") ? true : { detail: (r.code || "allow") + "/" + ((r.notes || []).map((n) => n.code).join(",")) } })
     mk("patch 解析与拦截", () => { const segs = parsePatch("*** Begin Patch\n*** Update File: 自检/基础.md\n@@\n+##### 过深\n*** End Patch"); if (!segs.length) return { detail: "parse empty" }; return ok(evaluate({ binding: B1, addedText: segs[0].text, baseForCount: "# t\n", diskTplBase: "# t\n" }), "GATE-E-HEADING-DEPTH") })
+    mk("净删整节记入清洗清单", () => { const r = evaluate({ binding: B2, addedText: "", baseForCount: doc, diskTplBase: doc, learned: [], removedCount: 6, removedHeadings: 3 }); return r.allow === true && has(r, "GATE-W-STRUCT-LOSS") ? true : { detail: (r.code || "allow") + "/" + ((r.notes || []).map((n) => n.code).join(",")) } })
+    mk("单条改写不惊动删除清单", () => { const r = evaluate({ binding: B2, addedText: "- 改写后的一条\n", baseForCount: doc, diskTplBase: doc, learned: [], removedCount: 2, removedHeadings: 1 }); return r.allow === true && !(r.notes || []).length ? true : { detail: "notes=" + ((r.notes || []).map((n) => n.code).join(",")) } })
+    mk("patch 侧删除计量随解析带出", () => { const segs = parsePatch("*** Begin Patch\n*** Update File: 自检/基础.md\n@@\n-## 旧节\n-\n-| 甲 | 乙 |\n*** End Patch"); return segs.length && segs[0].removedHeads === 1 && segs[0].removed === 2 ? true : { detail: JSON.stringify(segs[0]) } })
     mk("guard 已挂载", () => state.guardReady === true)
     return { ok: cases.every((c) => c.pass), total: cases.length, passed: cases.filter((c) => c.pass).length, at: new Date().toISOString(), cases }
   }
@@ -464,12 +517,12 @@ export function apply(ctx, config) {
   function rulesOf(b) {
     const hard = b.budget ? "；预算 " + b.budget.hard + " 结构行（超线一进一出）" : ""
     const mech = "拒：标题限 h2–h4（h1 不可再现）；表格 | 收口且同表列数一致"
-    if (b.mode === "custom") return mech + "；另加 spec.patterns 白名单 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条（叠加判定，越界即拒，放宽走面板）" + (b.spec && b.spec.headingMax ? "；标题≤h" + b.spec.headingMax : "") + hard
-    return mech + "。不拒：新开小节、改写既有条目、本文首次出现的标记类别、句式与标点差异，也不要求理由行——这些只记入待清洗清单。清单另含悬空路径引用，供定期淘汰合并" + hard
+    if (b.mode === "custom") return "验收基准＝显式规约（面板声明的 spec.patterns，现有 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条）：新增结构行须逐行命中其一，未命中即拒且不记清单。" + mech + " 同时生效（规约为叠加，非替代）" + (b.spec && b.spec.headingMax ? "；标题另受 headingMax≤h" + b.spec.headingMax + " 约束" : "") + "；扩充规约或变更基准仅可在面板操作" + hard
+    return "验收基准＝文档基线（由该文档既有结构自动推导，随演进同步，无需配置）。拒：" + mech + "。不拒：新开小节、改写既有条目、本文首次出现的标记类别、句式与标点差异，也不要求理由行——这些只记入待清洗清单。清单另含悬空路径引用与净删较大（一次 ≥2 个标题或 ≥8 个结构行，防意外丢尾），供定期淘汰合并" + hard
   }
 
   // ---------- 工作区文件搜索 ----------
-  const SKIP_DIRS = new Set(["node_modules", ".git", ".svn", ".hg", "dist", "build", "out", "target", "__pycache__", "$recycle.bin", "_dsh"])
+  const SKIP_DIRS = new Set(["node_modules", ".git", ".svn", ".hg", "dist", "build", "out", "target", "__pycache__", "$recycle.bin"]) // 1.5.0：去掉了随包硬编码的私有目录名，改由下方前缀规则承担
   function searchFiles(q, limit) {
     const needle = String(q || "").trim().toLowerCase()
     if (needle.length < 2) return { files: [], note: "关键词至少 2 个字符" }
@@ -486,7 +539,7 @@ export function apply(ctx, config) {
       try { ents = readdirSync(d, { withFileTypes: true }) } catch { return }
       for (const e of ents) {
         if (out.length >= cap) return
-        if (e.name.startsWith(".")) continue
+        if (e.name.startsWith(".") || e.name.startsWith("_")) continue // 1.5.0：前缀规则取代随包硬编码的私有目录名
         const full = join(d, e.name)
         if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name.toLowerCase())) walk(full, depth + 1) }
         else if (TEXT_EXT.test(e.name) && e.name.toLowerCase().includes(needle)) {
@@ -577,18 +630,18 @@ export function apply(ctx, config) {
   ctx.inject(["tools"], (sctx) => {
     sctx.tools.register({
       name: "doc_gate_status",
-      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与格式来源模式、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）、各绑定的 findings（待清洗清单）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。1.4 起闸只拒零歧义机械违规（标题越界、表格未收口、同表列数不齐、白名单外、超硬预算）；其余问题不拦写，累积进 bindings 各项的 findings 供定期清洗。做淘汰合并时先读 findings 拿清单（悬空路径、首次出现的标记类别），比人肉通读快。",
+      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与各绑定的验收基准（文档基线／显式规约）、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）、各绑定的 findings（待清洗清单）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。1.4 起闸只拒零歧义机械违规（标题越界、表格未收口、同表列数不齐、白名单外、超硬预算）；其余问题不拦写，累积进 bindings 各项的 findings 供定期清洗。做淘汰合并时先读 findings 拿清单（悬空路径、首次出现的标记类别），比人肉通读快。",
       parameters: {},
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },
       async execute() { return snapshot() }
     })
     sctx.tools.register({
       name: "doc_gate_bind",
-      description: "把一份已被反复维护的文本绑定进写入闸，并记录询问次数（回访协议）。模型可增绑，不可解绑/改模式/停用——放宽约束只能由人在面板操作。铁律：①新建文档一律不绑、不问——闸只护已成形的长期资产，珍贵是挣来的；②写入前调 doc_gate_status，若目标出现在 candidates 且 asked<2，才可询问用户是否纳入及格式来源（builtin=内置规范 / followDoc=沿用该文档既有格式，默认），问完立即用 outcome=asked 记录，用户同意则 outcome=bind 绑定，明确拒绝则 outcome=declined；③同一文档最多问两次，被明确拒绝一次即永久停问——尊重用户时间，不得变骚扰；④custom（自定义 spec）仅限用户明确要求且由用户在面板配置；⑤临时产物、一次性报告、任务日志永不询问。绑定后闸只拒零歧义机械违规，不再强制理由行入正文；风格与账实问题记入 findings 清单，由定期清洗处理，不要为通过闸而把内容降级成无标记散文。", 
+      description: "把一份已被反复维护的文本绑定进写入闸，并记录询问次数（回访协议）。模型可增绑，不可解绑/改模式/停用——放宽约束只能由人在面板操作。铁律：①新建文档一律不绑、不问——闸只护已成形的长期资产，珍贵是挣来的；②写入前调 doc_gate_status，若目标出现在 candidates 且 asked<2，才可询问用户是否纳入及验收基准（默认＝文档基线：基准由该文档既有结构推导，首次出现的合规写法只记清单不拦写；另一种「显式规约」需用户在面板声明 spec.patterns，模型不可选），问完立即用 outcome=asked 记录，用户同意则 outcome=bind 绑定，明确拒绝则 outcome=declined；③同一文档最多问两次，被明确拒绝一次即永久停问——尊重用户时间，不得变骚扰；④custom（自定义 spec）仅限用户明确要求且由用户在面板配置；⑤临时产物、一次性报告、任务日志永不询问。绑定后闸只拒零歧义机械违规，不再强制理由行入正文；风格与账实问题记入 findings 清单，由定期清洗处理，不要为通过闸而把内容降级成无标记散文。", 
       parameters: {
         path: { type: "string", required: true, description: "目标文本的绝对路径（.md/.markdown/.txt/.rst）" },
         outcome: { type: "string", description: "bind=用户同意受管（默认）；asked=已问过用户一次但未决定；declined=用户明确拒绝。asked/declined 只做记录不产生绑定" },
-        mode: { type: "string", description: "可省略，默认即结构闸（只拒机械违规并把风格差异记入清单）。原 builtin=内置规范已于 1.4 删除——它与默认判据完全同一套；custom 白名单只能由用户在面板配置，模型不可选" },
+        mode: { type: "string", description: "可省略，默认即「文档基线」（机械违规当场拒，风格差异只记待清洗清单）。原 builtin=内置规范已于 1.4 删除（与默认判据同一套）；「显式规约」只能由用户在面板声明 spec.patterns，模型不可选" },
         reason: { type: "string", required: true, description: "为什么这份文档值得纳入受管——绑定也要理由，本闸吃自己的狗粮" }
       },
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },

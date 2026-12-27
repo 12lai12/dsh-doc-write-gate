@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Doc Write Gate",
-    "description": "Format contract for long-lived documents: bad writes are rejected with fix hints; three style sources, per-file binding, cross-workspace.",
+    "description": "Format validation for long-lived documents: mechanically verifiable breakage is rejected with fix hints, other deviations are recorded in a cleanup list; two validation baselines (document baseline / declared spec), per-file binding, cross-workspace.",
     "detail": "README.md"
   }
 }

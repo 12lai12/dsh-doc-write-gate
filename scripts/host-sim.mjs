@@ -171,13 +171,13 @@ const stored2 = JSON.parse(readFileSync(storeFile, "utf8"))
 assert.equal(Object.keys(stored2.learned || {}).length, 0, "死绑定的已学形态已剪枝")
 assert.equal(Object.keys(stored2.findings || {}).length, 0, "死绑定的待清洗清单已剪枝")
 assert.ok(Object.keys(JSON.parse(readFileSync(storeFile, "utf8")).watch || {}).length >= 1, "候选观察态已随 persist 落盘")
-// E12 面板自检走真链路：九案必须全过，且案数与文档口径一致（1.4）
+// E12 面板自检走真链路：案数随判据增补而变，故只断言「全过」与下限（1.4.2 起 15 案）
 const stRoute = captured.routes.find((r) => r.path.endsWith("/selftest"))
 const rs = fakeRes()
 await stRoute.handler(fakeReq("POST", { origin: "http://h", host: "h", "content-type": "application/json" }, {}), rs)
 const stv = JSON.parse(rs.payload).value
-assert.equal(stv.total, 12, "自检案数 12")
-assert.ok(stv.ok && stv.passed === 12, "自检 12/12 全过 :: " + stv.cases.filter((c) => !c.pass).map((c) => c.name + "=" + c.detail).join("; "))
+assert.ok(stv.total >= 12, "自检案数 >=12，实际 " + stv.total)
+assert.ok(stv.ok && stv.passed === stv.total, "自检须全过 :: " + stv.cases.filter((c) => !c.pass).map((c) => c.name + "=" + c.detail).join("; "))
 
 rmSync(tmp, { recursive: true, force: true })
 console.log("HOST-SIM-OK")

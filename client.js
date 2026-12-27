@@ -2,7 +2,9 @@
 // 形态照本机已验证先例：__ModuleLoader__ 自包含工厂、require 仅宿主 react、无构建无裸 import。
 // 官方同风格 = --dsw-alias-* token + light-dark()/color-mix() 回退 + .5px 边框 + 类名前缀 dg-。
 // 布局约定（用户定案）：搜索只有一个输入框（名字→搜，绝对路径→直绑）；绑定按钮右列对齐；
-// 受管清单按两态分组：结构闸（默认） / 白名单收紧（custom）。原内置规范模式与默认判据同一套，1.4 已删除。
+// 受管清单按两态分组，命名统一取「验收基准（baseline）」一词：文档基线（followDoc，基准由文档既有结构推导）／显式规约（custom，基准为人工声明的 spec.patterns）。
+// 内部 id 自 1.0 起是存储键与面板路由键，改名只动显示文案、绝不动 id，否则既有 store.json 绑定全废。
+// 原「内置规范（builtin）」模式与默认判据同一套，1.4 已删除。1.5.0 修：面板旧文案还写着「白名单不叠加标题与表格检查」，与 1.4 实际行为相反。
 window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
   const React = require("react")
   const h = React.createElement
@@ -11,10 +13,10 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
   const T = ZH ? {
     panel: "写入闸", managed: "受管文档", searchPh: "输入文件名搜索，或直接粘贴绝对路径",
     bind: "绑定", boundTag: "已绑定", notFound: "没有匹配的文本文档（.md/.txt/.rst/.adoc/.org 等）",
-    modes: { followDoc: "结构闸（默认）", custom: "白名单收紧" },
+    modes: { followDoc: "文档基线（默认）", custom: "显式规约" },
     modeHint: {
-      followDoc: "只拒机械违规：标题 h2–h4（h1 不可再现）、表格 | 收口且同表列数一致。新开小节、改写既有条目、首次出现的标记类别都不拦写，改记入待清洗清单。",
-      custom: "按本文 spec.patterns 白名单验收（正则逐行匹配新增结构行）。注意：白名单模式当前不叠加默认的标题与表格检查。"
+      followDoc: "验收基准＝该文档的既有结构：由当前内容自动推导，无需配置，并随文档演进同步更新。仅拦截可机械判定的破坏——新增一级标题、标题层级深于 h4、表格竖线未收口或同表列数不一致。首次出现的合规写法不拦截，记入待清洗清单（findings），供定期合并时复核。",
+      custom: "验收基准＝人工声明的规则集（spec.patterns，逐行正则匹配）：未命中的新增结构行直接拒绝写入，且不记入清单。文档基线层的标题与表格检查同时生效——规约是叠加，非替代（旧版为替代关系，1.4 起已改）。适用于格式需长期锁定的文档；文档结构演进后须同步扩充规则集，否则会持续拒绝合规写入。"
     },
     groupEmpty: "此组暂无文档", enabled: "受管", disabled: "暂停", remove: "解绑",
     specEdit: "编辑 spec", specCheck: "校验", budget: "预算", budgetPh: "结构行上限（留空=关）",
@@ -29,10 +31,10 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
   } : {
     panel: "Write Gate", managed: "Guarded files", searchPh: "Type a file name to search, or paste an absolute path",
     bind: "Bind", boundTag: "bound", notFound: "No text document matched (.md/.txt/.rst/.adoc/.org)",
-    modes: { followDoc: "Structure gate (default)", custom: "Whitelist extra" },
+    modes: { followDoc: "Document baseline (default)", custom: "Declared spec" },
     modeHint: {
-      followDoc: "Blocks only mechanical breakage: headings h2–h4 (no new h1), tables pipe-aligned with matching columns. New sections, rewrites and first-time markers pass and go to the cleanup list.",
-          custom: "Validate added structural lines against this file's spec.patterns whitelist (regex per line). Note: whitelist mode currently skips the default heading and table checks."
+      followDoc: "Validation baseline: the document's own existing structure — derived from its current content, no configuration, and it tracks the document as it evolves. Only mechanically verifiable breakage is blocked: a new h1, a heading deeper than h4, an unclosed table row, or mismatched column counts within one table. A first-time shape is written and recorded in the cleanup list (findings) for the periodic consolidation pass.",
+      custom: "Validation baseline: a declared rule set (spec.patterns, matched line by line). Any added structural line outside the rule set is rejected and not recorded. The document-baseline heading and table checks remain in force — a declared spec is layered on top, it does not replace them (earlier builds did; 1.4 changed that). Intended for documents whose format must stay fixed; extend the rule set as the document evolves, or valid edits keep being refused."
     },
     groupEmpty: "none in this group", enabled: "active", disabled: "paused", remove: "Unbind",
     specEdit: "Edit spec", specCheck: "Validate", budget: "Budget", budgetPh: "structural-line cap (empty=off)",
