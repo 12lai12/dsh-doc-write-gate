@@ -516,9 +516,9 @@ export function apply(ctx, config) {
   // 验收口径摘要：写前先读规则，不用撞了才知道（P3-H）
   function rulesOf(b) {
     const hard = b.budget ? "；预算 " + b.budget.hard + " 结构行（超线一进一出）" : ""
-    const mech = "拒：标题限 h2–h4（h1 不可再现）；表格 | 收口且同表列数一致"
-    if (b.mode === "custom") return "验收基准＝显式规约（面板声明的 spec.patterns，现有 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条）：新增结构行须逐行命中其一，未命中即拒且不记清单。" + mech + " 同时生效（规约为叠加，非替代）" + (b.spec && b.spec.headingMax ? "；标题另受 headingMax≤h" + b.spec.headingMax + " 约束" : "") + "；扩充规约或变更基准仅可在面板操作" + hard
-    return "验收基准＝文档基线（由该文档既有结构自动推导，随演进同步，无需配置）。拒：" + mech + "。不拒：新开小节、改写既有条目、本文首次出现的标记类别、句式与标点差异，也不要求理由行——这些只记入待清洗清单。清单另含悬空路径引用与净删较大（一次 ≥2 个标题或 ≥8 个结构行，防意外丢尾），供定期淘汰合并" + hard
+    const mech = "标题限 h2–h4（h1 不可再现）、表格 | 收口且同表列数一致"
+    if (b.mode === "custom") return "验收基准＝显式规约（面板声明的 spec.patterns，现有 " + (b.spec && Array.isArray(b.spec.patterns) ? b.spec.patterns.length : 0) + " 条）：新增结构行须逐行命中其一，未命中即拒且不记清单；默认层的" + mech + "同时生效（规约为叠加，非替代）" + (b.spec && b.spec.headingMax ? "；标题另受 headingMax≤h" + b.spec.headingMax + " 约束" : "") + "；扩充规约或变更基准仅可在面板操作" + hard
+    return "验收基准＝文档基线（由该文档既有结构自动推导，随演进同步，无需配置）。当场拒：" + mech + "。不拒：新开小节、改写既有条目、本文首次出现的标记类别、句式与标点差异，也不要求理由行——这些只记入待清洗清单。清单另含悬空路径引用与净删较大（一次 ≥2 个标题或 ≥8 个结构行，防意外丢尾），供定期淘汰合并" + hard
   }
 
   // ---------- 工作区文件搜索 ----------
