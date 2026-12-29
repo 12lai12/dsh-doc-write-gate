@@ -126,7 +126,7 @@
 
 ## 收录推广台账（2026-12-24，三插件联合）
 
-- **第三方 awesome 清单四路已全部放弃并清理（2026-12-30 用户拍板，不再跟进）**：三个 fork 已删，`12lai12/awesome-deepseek-harness-plugins` **待用户手动删**——gh 设备码令牌 scopes 仅 `gist/read:org/repo`、缺 `delete_repo`，API 回 403（补法 `gh auth refresh -h github.com -s delete_repo`，或网页 Settings→Danger Zone）。#184 那条评审指出的递归删除缺陷已修并随 `dsh-plugin-doc-work` 0.1.17 出厂，账见该项目档案，与投稿无关。
+- **第三方 awesome 清单四路已全部放弃并清理完毕（2026-12-30 用户拍板，不再跟进）**：四个 fork 全删（`awesome-dsh-plugins`／`awesome-dsh-plugins-1`／`awesome-deepseek-harness`／`awesome-deepseek-harness-plugins`），随之 kejixiaoliang #336 与 walkinglabs #184 均实测转 CLOSED、deepseekharness #288 早已 CLOSED 未合并；唯一残留是开在**上游**的 cccakeee Issue #114（删本方 fork 不影响，要撤须去上游）。第四个删时 gh 回 403 缺 `delete_repo`，按新授权口径改注入 classic 一次删成——口径见 `plugin-release` 第一节。#184 那条评审指出的递归删除缺陷已修并随 `dsh-plugin-doc-work` 0.1.17 出厂，账见该项目档案，与投稿无关。
 - awesome-dsh-plugin/awesome-dsh-plugin：write-gate **PR #26157 现为 CLOSED 且 `merged_at` 为空**（本档案与 §v1.5.0 那条原记「已 MERGED」，12-30 实测不符——条目系维护者另行入库，非经该 PR 合并）；后继 **#27116 亦 CLOSED 未合并**；bsd 与 doc-work 条目在库情况待复核。此仓 fork 按用户口径**保留**（主发通道）
 - deepseek-ai/deepseek-harness Discussions #215：已跟帖（discussioncomment-20692908）
 - GitHub topics：三仓全挂 `dsh-plugin`＋细分标签；404 商店（dsh.deepseek404.com）等自动聚合抓取
