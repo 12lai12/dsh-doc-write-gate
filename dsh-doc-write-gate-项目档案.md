@@ -93,7 +93,7 @@
   - **GitHub**：`main → 526c48d`，附身标签 `v1.5.0 → 526c48d`（标签对象 `a29f14ef`）；推送走 SSH，`ls-remote` 三向对账一致后才继续。
   - **npm**：`dist-tags.latest = 1.5.0`。三条判据齐备——packument 含 1.5.0 且 latest 已切；线上 `dist.shasum` ＝ 本地 tarball SHA1 ＝ 下载件 SHA1（`875325c71e6f7bb78749601dd569521a5f8aa078`）；制品端点 GET 200。执行器为捆绑 node ＋ 临时解包的 npm-cli 12.2.3（本机无 npm CLI），`--userconfig` 隔离全局 npmrc。元数据切换有约 2 分钟延迟，**期间未重发**（后台轮询判据）。
   - **npmmirror**：PUT `/-/package/dsh-doc-write-gate/syncs` 受理，id `6b30e4f3726620cf26906d78`（state waiting）；追平复核判据见手册第五节。
-  - **dsh-market**：收录 PR **#26157 已 MERGED**（本档案原记 open，已就地更正），故本次**新开 PR #27116**——fork 分支 `update-doc-write-gate-150`，commit `d77d847`，条目 blob `684d1cd2df76be9ac12229b04764a939e0808b4b`，仅改 `description.en`／`description.zh`（url／name／category 不变）。合并后由目录侧日探切安装源。**踩坑**：Contents API 的 PUT 必须打自己的 fork（`12lai12/awesome-dsh-plugin`），打上游同名路径虽可读却回 404。
+  - **dsh-market**：收录 PR **#26157**——本节原记「已 MERGED」，12-30 实测为 `CLOSED` 且 `merged_at` 空（条目由维护者另行入库，非经该 PR 合并），见下方《收录推广台账》；本次**新开 PR #27116**——fork 分支 `update-doc-write-gate-150`，commit `d77d847`，条目 blob `684d1cd2df76be9ac12229b04764a939e0808b4b`，仅改 `description.en`／`description.zh`（url／name／category 不变）。合并后由目录侧日探切安装源。**踩坑**：Contents API 的 PUT 必须打自己的 fork（`12lai12/awesome-dsh-plugin`），打上游同名路径虽可读却回 404。
   - **凭据（口径自 2026-12-27 变更）**：npm 令牌常驻 `工具\令牌\npm.md`（一行裸值，后缀 `.md`）——发布时读它拼临时 npmrc，用后只删 npmrc，**令牌文件常驻不删、不核验、不挂「待轮换」未结项**；本次临时 npmrc 与 npmcache 已删并核验不存在，仓库内 grep 令牌串 0 命中。纪律全文见 `plugin-release` 第一节。
 
 - **1.4.0（2026-12-26，npm＋GitHub＋dsh-market 三通道同发）**：
@@ -103,7 +103,7 @@
   - **随包内容修正**：`cordis.patch.yml` 此前带本机绝对路径（6 条绑定种子＋心跳路径）且已随 1.3.2/1.3.3 发出去过（撤不回，granular token 无删除权限）；1.4.0 起改为占位示例、`bindings: []`、`heartbeatFile: ''`，另修掉 selftest 用例里一处工作区路径——包内 grep 本机标识 **0 处**。本机绑定不受影响：通道 file 且存储有记录时挂载忽略 seed。`package.json` 补 `publishConfig`（手册第二节本有要求，此前缺失）。
   - **dsh-market**：PR **#26157 已 MERGED（2026-12-27 用 `gh pr view` 复核更正，本条原记「仍 open」已过期）**，按「同分支追加 commit 即更新 PR」用 GitHub Contents API 改写 fork 分支上的 `data/plugins/12lai12__dsh-doc-write-gate.yml`（新 commit `7bc471f8`，PR head 已随之更新、changed_files=1）；中英 description 换成 1.4 口径（只拦可机械证明的坏／风格与悬空引用改记清单／理由行不再强制）。未新建 PR、未动他人条目。**踩坑**：`git clone --depth 1` 该 fork 在本机 120s 不返，改走 Contents API 秒级完成。
   - **npmmirror**：按手册 PUT `/-/package/dsh-doc-write-gate/syncs` 触发两次（`6b2f96b2`、`6b2f977e`，state waiting）。截至本条记录镜像 `latest` 仍为 **1.3.3**，国内侧（DSH 默认走镜像）安装暂取旧版，追平判据见手册第五节。
-  - **凭据纪律**：本次两枚令牌只落 `_dsh\临时\` 的三个临时文件（npm token、GH token、userconfig npmrc），发后已删除并核验不存在；未写进任何仓库文件、脚本、README、本档案或对话回显。GitHub 推送与 fork 改写分别走 SSH 密钥与 API。**待用户处置**：两枚令牌已在会话正文出现过，建议在账户侧轮换或撤销。
+  - **凭据纪律**：本次两枚令牌只落 `_dsh\临时\` 的三个临时文件（npm token、GH token、userconfig npmrc），发后已删除并核验不存在；未写进任何仓库文件、脚本、README、本档案或对话回显。GitHub 推送与 fork 改写分别走 SSH 密钥与 API。~~**待用户处置**：两枚令牌已在会话正文出现过，建议在账户侧轮换或撤销~~（12-27 凭据口径变更作废，令牌改常驻 `工具\令牌\npm.md`）。
 - GitHub：已建 `github.com/12lai12/dsh-doc-write-gate`——main 首推 `af1e4d0`（20 文件）；release `v1.3.2`（id 495915991）挂资产 `dsh-doc-write-gate-1.3.2.tgz`（28,663B）；tag `v1.3.3` 挂资产 30,605B。
 - npm：已发布（2026-12-24）——因 npmjs 直连不稳改走 REST 三段式 PUT（不通期两次 PUT 悬置→带 `_id`／`readme` 的 PUT 返回 `success:true`→registry 生成 `0.0.0-stage` 占位＝已提交评审→数分钟后放行，`dist-tags.latest=1.3.2`）。踩坑四条当时并入《插件发布手册》（缺 `_id` 报 400、granular token 不能 unpublish、staged 期重发得 E409、tarball 边缘传播延迟）。
 - dsh-market：收录 PR **awesome-dsh-plugin/awesome-dsh-plugin#26157**（fork 分支 `add-doc-write-gate`，条目 commit d100059，category＝docs，含 guard／路由披露）。Discover 长描述取 `MARKET-COPY.md`。
@@ -126,15 +126,12 @@
 
 ## 收录推广台账（2026-12-24，三插件联合）
 
-- kejixiaoliang/awesome-dsh-plugins：**PR #336**（tools／context-memory／skills 三行＋en.json 描述）
-- walkinglabs/awesome-deepseek-harness-plugins：**PR #184**（双语 README 三条目，含兼容声明）
-- awesome-deepseekharness/awesome-deepseek-harness：**PR #288**（双语表格行，按 PR 模板填写）
-- cccakeee/awesome-dsh-plugins：**Issue #114**（fork 名与 kejix 仓冲突无法开 PR，按 #20 先例给全量 CSV＋分类页行）
-- awesome-dsh-plugin/awesome-dsh-plugin：write-gate **PR #26157** 待年龄门；bsd 与 doc-work 条目早已在库
+- **第三方 awesome 清单四路已全部放弃并清理（2026-12-30 用户拍板，不再跟进）**：三个 fork 已删，`12lai12/awesome-deepseek-harness-plugins` **待用户手动删**——gh 设备码令牌 scopes 仅 `gist/read:org/repo`、缺 `delete_repo`，API 回 403（补法 `gh auth refresh -h github.com -s delete_repo`，或网页 Settings→Danger Zone）。#184 那条评审指出的递归删除缺陷已修并随 `dsh-plugin-doc-work` 0.1.17 出厂，账见该项目档案，与投稿无关。
+- awesome-dsh-plugin/awesome-dsh-plugin：write-gate **PR #26157 现为 CLOSED 且 `merged_at` 为空**（本档案与 §v1.5.0 那条原记「已 MERGED」，12-30 实测不符——条目系维护者另行入库，非经该 PR 合并）；后继 **#27116 亦 CLOSED 未合并**；bsd 与 doc-work 条目在库情况待复核。此仓 fork 按用户口径**保留**（主发通道）
 - deepseek-ai/deepseek-harness Discussions #215：已跟帖（discussioncomment-20692908）
 - GitHub topics：三仓全挂 `dsh-plugin`＋细分标签；404 商店（dsh.deepseek404.com）等自动聚合抓取
 - cordis.run/submit：三单全部提交（账号 12lai12 已登录，人工评审队列，邮件通知）。提交 ID——write-gate `MHo34bNBF8kpXoSd3zCeX`、bsd `066YpQShLnpdMBpLzYt1w`、doc-work `Y8MfsNV8Ftx00MyKAGe-d`；描述字段全英文，超 800 字会被拦（曾裁至 791 过）
-- dsh.so/submit：三单全部提交（该站检查器免登录直提）。write-gate 与 bsd 格式验证＋安全扫描全绿；doc-work 报「未找到许可证」——GitHub main 上 LICENSE 实存，系 npm tarball 的 `files` 白名单未含 LICENSE；若被拒再议补发版本
+- dsh.so/submit：三单全部提交（该站检查器免登录直提）。write-gate 与 bsd 格式验证＋安全扫描全绿；doc-work 报「未找到许可证」——GitHub main 上 LICENSE 实存，系 npm tarball 的 `files` 白名单未含 LICENSE——**该成因已于 dsh-plugin-doc-work 0.1.17 修复**（白名单补 `LICENSE`，解包 80 项），账见该项目档案 v0.1.17 条
 
 ## 未结事项
 
