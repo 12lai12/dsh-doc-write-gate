@@ -2,6 +2,8 @@
 
 <p align="center"><a href="README.zh.md">中文</a> | English</p>
 
+> **What it saves you:** long-lived docs drift a little with every AI edit — broken heading levels, torn tables — and cleaning that up after the fact is often half a day. This gate turns *after-the-fact cleanup* into an *at-write-time check*: only provable breakage is blocked, everything else accumulates in a cleanup list. **Want your own variant?** The whole validator is a single `index.js` (MIT) — adapt the rules to your own doc protocol.
+
 A pre-write validator for documents that stay under maintenance across sessions. When `write`, `edit`, or `apply_patch` adds net-new structural lines — headings, list items, table rows — to a bound file, the gate **blocks only mechanically verifiable breakage** (heading out of range, a table torn apart, whitelist violation, hard budget overflow); stylistic drift and dangling references are never blocked — they accumulate in a **cleanup list** (`findings`) that you read during periodic consolidation. Scope: this plugin validates document **structure**, not content. It does not judge wording, accuracy, or taste, and it does not lock files — edits made outside the tool pipeline are not covered. The trigger for using it is document lifespan (maintained across sessions), not model quality.
 
 > v1.4 replaced the judging core. The previous followDoc mode compared new lines against a per-sentence fingerprint: measured on real documents under active maintenance, 87% of legitimate additions had to self-declare a format change before they could be written, and blocked models fell back to appending unmarked prose at the end of the file — which is exactly the rambling the gate was meant to prevent. Denials are now narrowed; everything else became a list.
@@ -107,3 +109,8 @@ List codes (write succeeds; accumulated in `findings`):
 ## License
 
 MIT
+
+
+---
+
+> ⭐ If this project saved you an afternoon, or sparked an idea — please leave a Star. It's the simplest way to keep these tools maintained.
