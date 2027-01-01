@@ -1,4 +1,4 @@
-// dsh-doc-write-gate v1.5.3 — client：左栏入口图标 + 整页面板 + 插件页行摘要
+// dsh-doc-write-gate v1.5.4 — client：左栏入口图标 + 整页面板 + 插件页行摘要
 // 1.5.1 面板收敛：常驻「已停问的候选」卡删除，改为折叠式「降噪管理」卡（计数徽标＋按需拉取），并新增人侧忽略清单编辑区。
 // 形态照本机已验证先例：__ModuleLoader__ 自包含工厂、require 仅宿主 react、无构建无裸 import。
 // 官方同风格 = --dsw-alias-* token + light-dark()/color-mix() 回退 + .5px 边框 + 类名前缀 dg-。
@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     expand: "展开", collapse: "收起", loading: "载入中…",
     mutedTag: (a, d) => d > 0 ? "被拒绝" : "已问满 " + a + "/2",
     forget: "清除记录",
-    ignoreTitle: "忽略清单", ignorePh: "粘贴要忽略的目录或文件绝对路径", ignoreAdd: "加入忽略", ignoreDel: "移除", ignoreEmpty: "暂无忽略规则",
+    ignoreTitle: "忽略清单", ignorePh: "粘贴要忽略的目录或文件绝对路径（可一次粘多行）", ignoreAdd: "加入忽略", ignoreDel: "移除", ignoreEmpty: "暂无忽略规则",
     unnoteGone: "清理失效记录", unnoteAll: "清除全部停问", confirmAll: (n) => "再点一次确认清除 " + n + " 条",
     unnoteNone: "没有失效记录可清", unnoted: (n) => "已清除 " + n + " 条",
     selftest: "自检", selfOk: (n) => "链路自检通过 " + n + " 案", selfFail: "链路自检未过"

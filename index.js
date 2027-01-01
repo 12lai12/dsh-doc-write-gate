@@ -32,7 +32,7 @@ export const inject = ["tools", "webServer", "settings", "workspaceRegistry"]
 // 版本单一来源：以 package.json 为准，字面量仅读包失败时兜底（治 1.3.0/1.3.1 双轨漂移，selfcheck 断言一致）
 let PKG_VERSION = ""
 try { PKG_VERSION = createRequire(import.meta.url)("./package.json").version || "" } catch { /* 读不到回落字面量 */ }
-const VERSION = PKG_VERSION || "1.5.3"
+const VERSION = PKG_VERSION || "1.5.4"
 const NS = "doc-write-gate"
 const ROUTE = "/api/doc-write-gate"
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"])
@@ -287,16 +287,33 @@ export function apply(ctx, config) {
   // 只由面板增删。命中即不观察、不入候选、不可记录询问、不可由模型绑定；已绑定者优先级更高，不受影响。
   function normIgnore(raw) { return (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.prefix === "string" && x.prefix).map((x) => ({ prefix: pathKey(x.prefix), show: String(x.show || x.prefix).replace(/[\\/]+/g, "/"), at: String(x.at || "") })) }
   function isIgnored(key) { const k = pathKey(String(key || "")); if (!k) return false; return state.ignore.some((x) => x.prefix && (k === x.prefix || k.startsWith(x.prefix + "/"))) }
+  // 面板那个框是单行 input，整段多行粘贴会被浏览器把换行压成空格并成一串（1.5.3 用户实测踩到：
+  // 两条路径被收成一条永不匹配的死规则）。故按「空白后紧跟绝对路径起手」拆条——路径自带的空格
+  // 不受影响（如 D:/My Docs/x），只有后面接盘符或 / 时才断。
+  function splitIgnorePaths(raw) {
+    return String(raw || "").split(/[\r\n]+/)
+      .flatMap((line) => line.split(/\s+(?=(?:[a-z]:[\\/]|\/))/i))
+      .map((x) => x.trim()).filter(Boolean)
+  }
   function ignoreAdd(prefix) {
-    const raw = String(prefix || "").trim()
-    if (!(/^[a-z]:[\\/]/i.test(raw) || raw.startsWith("/"))) return { ok: false, error: "忽略前缀必须是绝对路径（盘符或 / 起手）" }
-    const key = pathKey(raw)
-    if (key.split("/").filter(Boolean).length < 2) return { ok: false, error: "忽略前缀至少要到盘符/根下一层——不给整盘一刀切的机会" }
-    if (state.ignore.some((x) => x.prefix === key)) return { ok: false, error: "该前缀已在清单内" }
-    state.ignore = state.ignore.concat([{ prefix: key, show: raw.replace(/[\\/]+/g, "/"), at: new Date().toISOString() }])
+    const list = splitIgnorePaths(prefix)
+    if (!list.length) return { ok: false, error: "忽略前缀必须是绝对路径（盘符或 / 起手）" }
+    const added = [], dup = [], bad = []
+    for (const raw of list) {
+      if (!(/^[a-z]:[\\/]/i.test(raw) || raw.startsWith("/"))) { bad.push(raw); continue }
+      const key = pathKey(raw)
+      if (key.split("/").filter(Boolean).length < 2) { bad.push(raw); continue }
+      if (state.ignore.some((x) => x.prefix === key)) { dup.push(raw); continue }
+      state.ignore = state.ignore.concat([{ prefix: key, show: raw.replace(/[\\/]+/g, "/"), at: new Date().toISOString() }])
+      added.push(key)
+    }
+    if (!added.length) {
+      if (bad.length) return { ok: false, error: "不是绝对路径，或浅到根下一层——不给整盘一刀切的机会：" + bad.join(" ; ") }
+      return { ok: false, error: "该前缀已在清单内：" + dup.join(" ; ") }
+    }
     for (const k of Array.from(state.watch.keys())) if (isIgnored(k)) state.watch.delete(k)
     persistSafe()
-    return { ok: true, value: { prefix: key, rules: state.ignore.length } }
+    return { ok: true, value: { prefix: added[0], added, rules: state.ignore.length, dup: dup.length, bad } }
   }
   function ignoreDel(prefix) {
     const key = pathKey(String(prefix || ""))

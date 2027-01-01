@@ -56,7 +56,7 @@ assert.ok(judge.indexOf("两种模式一律先过") < judge.indexOf('if (mode ==
 assert.ok(host.includes('watch: z.dict'), "观察态进 Config（settings 通道可持久）")
 assert.ok(host.includes("function rulesOf"), "快照带验收口径摘要")
 assert.ok(host.includes("function mutedEntries"), "停问档案由 asked 记忆驱动（不再遍历观察态）")
-assert.ok(host.includes("function isIgnored") && host.includes("function ignoreAdd") && host.includes("function ignoreDel"), "忽略清单三件套在位")
+assert.ok(host.includes("function isIgnored") && host.includes("function ignoreAdd") && host.includes("function ignoreDel") && host.includes("function splitIgnorePaths"), "忽略清单三件套在位，且整段粘贴按条拆（防并成一条永不匹配的死规则）")
 assert.ok((host.match(/if \(isIgnored\(key\)\) continue/g) || []).length >= 2, "观察端与候选端都吃忽略清单")
 assert.ok(host.includes("mutedCount:") && host.includes("mutedPending:") && host.includes('"unnote"') && host.includes('"unnote-all"') && host.includes('"ignore"'), "快照分列计数，面板有清除／一键清除／忽略路由")
 assert.ok(host.includes("if (a.declined > 0 && !includeDeclined) continue"), "已拒绝默认不列清单（终态只计数）")
