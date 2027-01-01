@@ -97,6 +97,7 @@
   - **npmmirror**：sync 受理 id `6b3780b5d20fdc60e7837bcf`；95 秒后复核 latest=1.5.2、shasum 与 npm 一致。
   - **dsh-market**：新开更新 PR **#28862**（fork 分支 `gate-1.5.2`，条目 commit `83ffb9e4`，changedFiles=1、+2/−2 即两行描述）——#26157／#27116 均已 MERGED，按手册不往旧分支追加。待维护者合并，合并后由每日探测（cron `23 2 * * *`）把 install 切成 npm 包名。
   - **一次操作失误（如实记）**：解 npm CLI 时 `tar -xzf` 落进 `_dsh\临时\` 里**上次发布残留的同名 `package` 目录**，随后 `Rename-Item` 把混合目录整体改名成 `npmcli`——插件暂存件与 npm CLI 内容并置，插件的 LICENSE／README.md／package.json 被 npm 同名件覆盖。源码原件俱在、无实质损失；已删混入的四个插件文件复原。**教训**：造暂存树与解第三方包不得共用同一层目录名，须各用带版本号的独立目录（本次已改 `stage-152`／`unpack-152`）。
+  - **发布链路本机化（同日，用户提「每次要读去写去、不知发没发、令牌会到期」）**：npm CLI 常驻 `工具\npm\cli\`（12.2.3），`工具\npm\publish.npmrc` 只留 `${NPM_TOKEN}` 占位、令牌运行时注入，不再产生临时 npmrc；一键脚本 `_dsh\scripts\plugin-release\publish.ps1`（门禁→独占暂存→痕迹扫描→打包→publish→三判据轮询→镜像 sync 复核→结论表，另有 `-CheckOnly`／`-NoPublish`）；免令牌通道已备好 `.github/workflows/publish.yml`（commit `a56806c`，tag 触发、`id-token: write`、托管 runner），`npm trust github` 绑定**未执行**——官方要求账户先开 2FA，且带 bypass-2FA 的 granular 令牌不能跑 trust 命令，待用户确认。**写脚本时踩一处**：npm 的 `--config` 是 `-c <key=value>` 而非文件开关，指定配置须用 `--userconfig`，已修并把该坑记进 skill 第四节。
   - **公开仓既有本机标识（非本次引入）**：本档案在 HEAD 里含账户名两处、工作区名三处（1.4.2／1.5.x 的执行器与复验记录）；本次新增行已中性化。是否把本档案与设计稿摘出 git 跟踪、或改写历史清除，待用户拍板。
 
 - **1.5.0（2026-12-27，三通道同发）**：
