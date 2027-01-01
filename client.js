@@ -1,4 +1,4 @@
-// dsh-doc-write-gate v1.5.2 — client：左栏入口图标 + 整页面板 + 插件页行摘要
+// dsh-doc-write-gate v1.5.3 — client：左栏入口图标 + 整页面板 + 插件页行摘要
 // 1.5.1 面板收敛：常驻「已停问的候选」卡删除，改为折叠式「降噪管理」卡（计数徽标＋按需拉取），并新增人侧忽略清单编辑区。
 // 形态照本机已验证先例：__ModuleLoader__ 自包含工厂、require 仅宿主 react、无构建无裸 import。
 // 官方同风格 = --dsw-alias-* token + light-dark()/color-mix() 回退 + .5px 边框 + 类名前缀 dg-。

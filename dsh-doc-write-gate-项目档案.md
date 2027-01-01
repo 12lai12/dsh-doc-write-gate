@@ -6,7 +6,7 @@
 ## 定位
 
 - 通用文本维护写入闸：为**跨会话长期维护的文本文档**上格式契约——`write`／`edit`／`apply_patch` 管道内拦截，只判结构性行（标题／列表项／表格行），写错即拒，拒绝消息给出改法。判据是文档寿命而非模型强弱。
-- 四条公理（1.4 换核后）：① **骨架八股、血肉自由**——只判结构性行，正文一字不管；② **拒绝权只留给零歧义的机械违规**——标题越界、表格未收口、同表列数不齐、custom 白名单外、超硬预算这五类可当场拒；风格差异与账实悬空**从不作为拒绝依据**，一律累积成 findings 清单；③ **闸为清洗服务**——文档的全局劣化（该并该删该搬）写入那一刻判不了，闸只负责别把结构写散，并在定期淘汰合并前递上一张单子；④ **闸的 bug 永不变成用户写入阻塞**——内部异常一律放行并标红。
+- 四条公理（1.4 换核后）：① **骨架八股、血肉自由**——只判结构性行，正文一字不管；② **拒绝权只留给零歧义的机械违规**——标题越界、表格未收口、同表列数不齐、显式规约未命中、超硬预算这五类可当场拒；风格差异与账实悬空**从不作为拒绝依据**，一律累积成 findings 清单；③ **闸为清洗服务**——文档的全局劣化（该并该删该搬）写入那一刻判不了，闸只负责别把结构写散，并在定期淘汰合并前递上一张单子；④ **闸的 bug 永不变成用户写入阻塞**——内部异常一律放行并标红。
 - **闸是维护闸，不是出生证**：新文档不预绑、不询问；被反复维护（写≥2 次且有骨架）才进候选，同一文档最多问两次、明确拒绝一次即永久停问（计数持久化）。
 - 信任边界：模型可增绑（必附理由）、可记录 asked／declined；解绑、改模式、停用只活在人侧面板。
 - 退役判据：会话不再直写长期文本（由具备真记忆的维护系统统一落笔）之日，降级为事后审计或退役。
@@ -50,7 +50,7 @@
 ## 架构地图
 
 - `index.js`（host）：cordis 三件套 `{name, inject, apply}`；`ctx.tools.guard` 单调拦截（官方契约：拒绝不可翻案，被拒呈为 Error 不终止回合，PTC 内调用同走此链）；`settings`／文件双通道持久化（ns＝patch 行 id＝`doc-write-gate`）；路由与面板三槽注册。
-- `lib/judge.js`（判定核）：纯函数零依赖——splitLines／countStructural／addedLines（多重集行差）／findTarget（绝对＋后缀匹配）／parsePatch（含 removed 计数）／**structSig／contractOf／raggedBlocks／extractRefs（1.4 新判据四件套）**／evaluate（两模式共用机械违规前置 → custom 叠加白名单 → followDoc 产 GATE-W 清单）。核的改动必配回归矩阵随动，故新增断言而非删除旧断言：A 基础口径／B 机械违规／C followDoc 契约记账／D custom／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学，共 40 项；D5 专测宽白名单不得解除机械保护。
+- `lib/judge.js`（判定核）：纯函数零依赖——splitLines／countStructural／addedLines（多重集行差）／findTarget（绝对＋后缀匹配）／parsePatch（含 removed 计数）／**structSig／contractOf／raggedBlocks／extractRefs（1.4 新判据四件套）**／evaluate（两模式共用机械违规前置 → custom 叠加规则集 → followDoc 产 GATE-W 清单）。核的改动必配回归矩阵随动，故新增断言而非删除旧断言：A 基础口径／B 机械违规／C followDoc 契约记账／D custom／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学，共 40 项；D5 专测宽规则集不得解除机械保护。
 - `client.js`：`window.__ModuleLoader__` 工厂，require 仅宿主 react；三槽注册——`sidebar.panellist`（图标入口）＋`main`（整页，key＝入口 id 按 `#/panel/<id>` 接通）＋`plugins.row.config`（key＝`dsh-doc-write-gate#doc-write-gate`）。
 - 数据流：guard→judgeCall（命中绑定→读盘→evaluate→拒绝返话术／放行学模板）；未命中→watchObserve 计数→candidates；bind／note／mutate→rebuild＋persist。
 - 模式两态（1.4 起），**显示名 1.5.0 定版为「验收基准」两态**：`followDoc`＝**文档基线**（默认，基准由文档既有结构推导，新绑定一律此值）；`custom`＝**显式规约**（基准为面板声明的 spec.patterns，叠加于默认之上而非替代）。内部 id 自 1.0 起是 store.json 存储键与面板路由键，**改名只动显示文案、绝不动 id**，否则既有绑定全废。未知值与历史 `builtin` 一律归默认。
@@ -60,7 +60,7 @@
 
 执行器：捆绑 node（`C:/Users/18038/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe`），或 `ELECTRON_RUN_AS_NODE=1` ＋ 宿主可执行文件（本机无 PATH node）。
 
-1. `tests/run-tests.mjs` —— 判定核矩阵 48 项（A 基础口径含理由行不强制／B 机械违规含 TABLE-COLS／C followDoc 契约与清单记账／D custom 白名单叠加含 D5／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学／**I 删除侧账目与深度清单边界**）；
+1. `tests/run-tests.mjs` —— 判定核矩阵 48 项（A 基础口径含理由行不强制／B 机械违规含 TABLE-COLS／C followDoc 契约与清单记账／D custom 规则集叠加含 D5／E 预算一进一出／F 匹配与 patch／G 签名与话术／H via 教学／**I 删除侧账目与深度清单边界**）；
 2. `scripts/selfcheck.mjs` —— 静态断言（manifest 形状／无裸 import／inject 数组／两端路由契约／README 锚点／版本单源／防回潮：panellist 只挂图标、main 槽存在、出生证门槛、最多问两次、NO-REASON 不得复活、模式两态、custom 走叠加）；
 3. `scripts/client-sim.mjs` —— vm 仿真跑 client 工厂（ModuleLoader id、双槽注册、rowConfigKey、label 函数式）；
 4. `scripts/host-sim.mjs` —— mock ctx 真跑 apply ＋ guard 全链（A 装配／B 早退与盲区／C patch／D 围栏与降级落盘／D2 自检真链路（1.4.2 起 15 案，断言改「全过＋下限 ≥12」）／E 回访协议七案）；

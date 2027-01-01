@@ -1,5 +1,5 @@
 // doc-write-gate v1.4 判定核回归 —— node tests/run-tests.mjs，全绿打 OK，否则退出码 1
-// 1.4 口径：拒绝权只留零歧义机械违规（标题越界·表格未收口·同表列数不齐·白名单外·超硬预算）；骨架差异与账实降级为 notes 清单。
+// 1.4 口径：拒绝权只留零歧义机械违规（标题越界·表格未收口·同表列数不齐·规约未命中·超硬预算）；骨架差异与账实降级为 notes 清单。
 import { evaluate, findTarget, addedLines, parsePatch, countStructural, countHeadings, structSig, raggedBlocks, extractRefs, shape } from "../lib/judge.js"
 import assert from "node:assert/strict"
 
@@ -123,14 +123,14 @@ check("C11 注入名含正则元字符不致崩", () => {
   assert.ok(refs.some((s) => s === "a+b/x.md"))
 })
 
-// —— D. custom 白名单（越界仍拒，不再给新格式逃生口） ——
-check("D1 白名单外 → DRIFT 且新格式声明无效", () => {
+// —— D. custom 规则集（未命中仍拒，不再给新格式逃生口） ——
+check("D1 规约未命中 → DRIFT 且新格式声明无效", () => {
   const binding = B({ mode: "custom", spec: { patterns: ["^#{2}\\s", "^-\\s"] } })
   assert.equal(evaluate({ binding, addedText: add("## 合法\n- 合法\n", ""), baseForCount: "", diskTplBase: "" }).allow, true)
-  const r = evaluate({ binding, addedText: add("### 白名单外\n理由: 新格式——想用\n", ""), baseForCount: "", diskTplBase: "" })
+  const r = evaluate({ binding, addedText: add("### 规约外\n理由: 新格式——想用\n", ""), baseForCount: "", diskTplBase: "" })
   assert.equal(r.allow, false); assert.equal(r.code, "GATE-E-STYLE-DRIFT")
 })
-check("D5 宽白名单也拦得住表格写坏（叠加而非替代）", () => {
+check("D5 宽规则集也拦得住表格写坏（叠加而非替代）", () => {
   const binding = B({ mode: "custom", spec: { patterns: ["^.*$"] } })
   assert.equal(evaluate({ binding, addedText: "| a | b \n", baseForCount: "", diskTplBase: "" }).code, "GATE-E-TABLE-SHAPE")
   assert.equal(evaluate({ binding, addedText: "# 又开一级\n", baseForCount: "", diskTplBase: "" }).code, "GATE-E-HEADING-DEPTH")

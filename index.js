@@ -32,7 +32,7 @@ export const inject = ["tools", "webServer", "settings", "workspaceRegistry"]
 // 版本单一来源：以 package.json 为准，字面量仅读包失败时兜底（治 1.3.0/1.3.1 双轨漂移，selfcheck 断言一致）
 let PKG_VERSION = ""
 try { PKG_VERSION = createRequire(import.meta.url)("./package.json").version || "" } catch { /* 读不到回落字面量 */ }
-const VERSION = PKG_VERSION || "1.5.2"
+const VERSION = PKG_VERSION || "1.5.3"
 const NS = "doc-write-gate"
 const ROUTE = "/api/doc-write-gate"
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"])
@@ -510,8 +510,8 @@ export function apply(ctx, config) {
     mk("标题越界被拒", () => ok(evaluate({ binding: B1, addedText: "# 再来一个H1\n正文\n", baseForCount: "# t\n", diskTplBase: "# t\n" }), "GATE-E-HEADING-DEPTH"))
     mk("表格未收口被拒", () => ok(evaluate({ binding: B2, addedText: "| a | b \n", baseForCount: doc, diskTplBase: doc, learned: [] }), "GATE-E-TABLE-SHAPE"))
     mk("同表列数不齐被拒", () => ok(evaluate({ binding: B2, addedText: "| 甲 | 乙 |\n|---|---|\n| 只有一格 |\n", baseForCount: doc, diskTplBase: doc, learned: [] }), "GATE-E-TABLE-COLS"))
-    mk("白名单模式仍拒机械违规", () => ok(evaluate({ binding: { id: "self-cw", rel: "自检/cw.md", mode: "custom", enabled: true, spec: { patterns: ["^.*$"] } }, addedText: "| a | b \n", baseForCount: doc, diskTplBase: doc }), "GATE-E-TABLE-SHAPE"))
-    mk("白名单外被拒", () => ok(evaluate({ binding: { id: "self-c", rel: "自检/c.md", mode: "custom", enabled: true, spec: { patterns: ["^#{2,3}\\s", "^-\\s"] } }, addedText: "1. 白名单里没有这种行\n", baseForCount: doc, diskTplBase: doc }), "GATE-E-STYLE-DRIFT"))
+    mk("显式规约仍拒机械违规", () => ok(evaluate({ binding: { id: "self-cw", rel: "自检/cw.md", mode: "custom", enabled: true, spec: { patterns: ["^.*$"] } }, addedText: "| a | b \n", baseForCount: doc, diskTplBase: doc }), "GATE-E-TABLE-SHAPE"))
+    mk("规约未命中被拒", () => ok(evaluate({ binding: { id: "self-c", rel: "自检/c.md", mode: "custom", enabled: true, spec: { patterns: ["^#{2,3}\\s", "^-\\s"] } }, addedText: "1. 规约里没有这种行\n", baseForCount: doc, diskTplBase: doc }), "GATE-E-STYLE-DRIFT"))
     mk("理由行不再强制", () => evaluate({ binding: B1, addedText: "## 新节\n正文一句，不带理由。\n", baseForCount: "# t\n", diskTplBase: "# t\n" }).allow === true)
     mk("真实风格新增放行", () => { const r = evaluate({ binding: B2, addedText: "- **换核定案（2026-12-26 拍板）**：拒绝权收窄到标题层级与表格结构，其余降级为清单，口径见插件开发环境手册第五节。\n", baseForCount: doc, diskTplBase: doc, learned: [] }); return r.allow === true && !r.notes ? true : { detail: (r.code || "allow") + " notes=" + ((r.notes || []).length) } })
     mk("偏离骨架只记账不拦写", () => { const r = evaluate({ binding: B2, addedText: "1. 本文首次出现有序列表\n", baseForCount: doc, diskTplBase: doc, learned: [] }); return r.allow === true && has(r, "GATE-W-NEW-KIND") ? true : { detail: (r.code || "allow") + "/" + ((r.notes || []).map((n) => n.code).join(",")) } })
