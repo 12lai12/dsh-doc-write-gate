@@ -101,6 +101,16 @@
   - **免令牌发布已绑定（同日，用户按一次 passkey）**：`npm login --auth-type=web` 拿会话后，`npm trust github` 逐包绑定，三包全部成功并回读核验——`dsh-doc-write-gate` 关系 id `f98ce940`／`dsh-bulk-session-delete` `86735171`／`dsh-plugin-doc-work` `ccdc2998`，均 `type: github`、`file: publish.yml`、`permissions: publish, stage publish`。分工实况：助手开终端发命令、答 `y`、按回车、回读核验；**用户只做一次密钥触碰**，同会话内后两包零验证。两处坑已记进 `plugin-release` 第五节：`trust` 子命令不认 `--userconfig` 开关（须走 `NPM_CONFIG_USERCONFIG`），且非真终端下直接 `EOTP` 退出而不等认证。
   - **公开仓既有本机标识（非本次引入）**：本档案在 HEAD 里含账户名两处、工作区名三处（1.4.2／1.5.x 的执行器与复验记录）；本次新增行已中性化。是否把本档案与设计稿摘出 git 跟踪、或改写历史清除，待用户拍板。
 
+- **1.5.3（2027-01-01，首发走 CI 免令牌）**：
+  - **改动内容**：清 1.5.0 定版后的旧术语残留——判定核、README.zh、selftest 案名、回归矩阵、自检防回潮断言里的「白名单」一律改为**显式规约／规则集／规约未命中**（共 20 处）；刻意保留 10 处不动，因其非该义：版本流水里对当时口径的引述、`client.js` 引述旧文案以说明修过什么、设计史稿（标注保留不删）、`require` 允许列表、扩展名与 npm `files` 清单。`package.json` 的 description 原停在 1.4 之前（「沿用既有／自定义 spec」），同步改写为两态现名。
+  - **门禁**：四件套本机全绿（tests 51/0、selfcheck OK、HOST-SIM-OK、CLIENT-SIM-OK＋渲染段）；版本单源的兜底字面量按自检要求随 `package.json` 同步（`index.js:35`），漏改即自检判红。
+  - **CI 抓出一处本机测不出的缺陷**：`host-sim.mjs:160` 用 `/^[a-z]:/i` 判「候选路径已解析为绝对」，本机 Windows 恒真、ubuntu runner 恒假——**验证器自己的平台假设，插件本体两种根形式都收**。改写成 `/^([a-z]:[\\/]|[\\/])/i` 后重推。首次运行 53135181320 因此红（10 秒），删远端 tag 重建后 53135338044 全绿（1m1s）。
+  - **免令牌通路确证**：runner 日志里 `setup-node` 显示 `NODE_AUTH_TOKEN: XXXXX-XXXXX-XXXXX-XXXXX`（占位串），即机上没有任何 npm 令牌，`+ dsh-doc-write-gate@1.5.3` 纯靠 OIDC 完成。绑定关系 id `f98ce940`。
+  - **npm 三判据**：`latest=1.5.3`；线上 shasum ＝ 下载件 SHA1 ＝ `d5b762b21a057c7519d73c412b917e2ab5698c0b`；制品 49,115B 下载校验一致。
+  - **GitHub**：`main → e54f208`，`v1.5.3 → e54f208`（重建后）。
+  - **npmmirror**：sync 受理 id `6b3795b6420d2690e0c015cc`，追平情况见下条复核。
+  - **待办**：本机运行态仍是 1.5.2（插件按 `link:` 装载，术语改动须完全重启 DSH 才在面板与工具描述上生效）；另两包 workflow 已就位但未实跑，各自下次发版自然验证。
+
 - **1.5.0（2026-12-27，三通道同发）**：
   - **运行态先行核验**：本机 18:0x 第二次重启后 `doc_gate_status`＝**1.5.0**、通道 file、五绑定齐、guardError 无；`rules` 摘要不再出现「拒：拒：」；真机两笔活体验证——写一条大写盘符悬空指针确实进 `findings`（修盲生效），提交 5 列表格行的前 4 列不再新增误记条目（edit 合并口径生效）。面板 selftest 路由需登录态（同源 POST 得 401），故 15/15 取自装载层同一条 handler。
   - **GitHub**：`main → 526c48d`，附身标签 `v1.5.0 → 526c48d`（标签对象 `a29f14ef`）；推送走 SSH，`ls-remote` 三向对账一致后才继续。
@@ -147,8 +157,6 @@
 - dsh.so/submit：三单全部提交（该站检查器免登录直提）。write-gate 与 bsd 格式验证＋安全扫描全绿；doc-work 报「未找到许可证」——GitHub main 上 LICENSE 实存，系 npm tarball 的 `files` 白名单未含 LICENSE——**该成因已于 dsh-plugin-doc-work 0.1.17 修复**（白名单补 `LICENSE`，解包 80 项），账见该项目档案 v0.1.17 条
 
 ## 未结事项
-
-- **CI 发布通路尚未实跑验证（硬时限 2027-02-28）**：npm 定于该日终止 bypass-2FA granular 令牌直接发布并自动使其过期（官方 changelog 2026-12-14），本机常驻令牌正属此类（`token list --json` 实测 `bypass_2fa: true`、`expiry` 写 2027-03-15 但会被提前作废）。受信发布者**三包均已绑定并回读核验**（见「发布状态」1.5.2 条），workflow 亦在各自 main 上；剩一步是推一个真 tag 让 Actions 跑一次发布——v1.5.2 之后随包文件零变化，发 1.5.3 纯属验证通路，**要不要造这个空版本待用户点头**，未经确认不推。账户 2FA 首次跑 `npm trust --dry-run` 时账户确实未开 2FA，那句提示当时成立；用户随后应此要求开启。开启后再跑 `npm trust list` 仍 403，拦路点是**令牌本身**，与 2FA 开关无关。`npm token list --json` 实测可读该令牌全貌：`permissions` 只有 `package:write`，`bypass_2fa: true`，`expiry` 2027-03-15；同令牌跑 `npm profile get` 与 trust 端点都 403，跑 `token list` 却通——所以是权限面＋bypass 属性一起挡，不是所有限定都失效。实测 `npm trust list` 以现有令牌跑返 `403 Forbidden - GET /-/package/dsh-doc-write-gate/trust`，且 npm 同时打印「bypass 2FA 令牌正被限制用于账户变更与直接发布」的提示；`npm whoami` 正常，说明令牌有效、只是无权管信任配置。故绑定须走非 bypass 认证：npm 网站直接加受信发布者，或 `npm login` 拿会话后跑 CLI。三包的工作流均已由 `init-ci.ps1` 生成并推到各自 main（远端实测：write-gate `7380039`／bsd `fcd4f4c`／doc-work `4dba948`；bsd 因当前分支与 main 分歧，走 worktree 落盘后已撤销误落到 `local-direct-delete` 的提交，未动该分支既有内容），**待用户开 2FA 后跑一次 `npm trust github` 绑定即完成迁移**；另两个包需各自复制模板、各绑一次。口径详见 `plugin-release` 第一、四节。
 
 - **1.4.0 待办（本任务新增，2026-12-26）**：① ~~运行态仍是 1.3.3 旧核~~ **已结案（2026-12-27）**：当天 08:0x 重启后 `doc_gate_status` 报运行版 **1.4.1**，判据换核已活体生效（本轮 18 案即跑在 1.4.1 上）；**1.4.2 同理待下一次完全重启才生效**——本会话内运行实例仍是 1.4.1，重启后按验收口径第 5 条点验（自检 15/15 ＋ 对受管文档写一条大写盘符悬空指针应进 `findings`）；② 受管文档正文里 1.0–1.3 期间被强制写入的「理由:」行不会自动清除（现存受管五份＝环境说明／更新维护手册／插件开发环境手册／现役插件／doc-work-本机口径；12-26 盘点时为六份 26 条，《插件发布手册》已废止删除、其内条目随册消失，剩余条数以清洗现扫为准），等下一次定期清洗时一并处理——新核不再要求理由行，留着反而是最该被淘汰的那类元话语；③ 发布链**已结（2027-01-01）**：本条原记「npm latest 仍是 1.3.2、tag 到 v1.3.3」早已过期——1.4.0／1.5.0 系他轮次发出，1.4.2 的内容随 1.5.0 一并发；2027-01-01 发 **1.5.2**，三通道判据齐备（见《发布状态》）。MARKET-COPY 描述已随 1.5.2 行为同步；④ `audit.mjs` 与 check-all 若含「无理由新增被拒」类断言，需按 1.4 口径随动（本次未扫工作区级测试器）。
 
