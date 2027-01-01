@@ -157,7 +157,8 @@ guard({ name: "write", arguments: { file_path: "relA.md", content: "# A\n\n## �
 guard({ name: "edit", arguments: { file_path: "relA.md", old_string: "- 条二\n", new_string: "- 条二\n- 条三\n" } })
 const snapD = await statusTool.execute()
 assert.ok(snapD.candidates.some((cd) => cd.path.toLowerCase().includes("rela.md") && cd.writes >= 2), "相对路径两次写入后入候选")
-assert.ok(snapD.candidates.every((cd) => /^[a-z]:/i.test(cd.path)), "候选路径已解析为绝对")
+// 绝对性按两态判：Windows 盘符 或 POSIX／UNC 根——CI 跑在 ubuntu-latest，只认盘符会假败
+assert.ok(snapD.candidates.every((cd) => /^([a-z]:[\\/]|[\\/])/i.test(cd.path)), "候选路径已解析为绝对（盘符或 POSIX 根）")
 // E10 快照含 rules 摘要与停问计数（P3-H/P1-C，1.5.1 起面板只出计数、清单走 muted 路由按需取）
 assert.ok(snapD.bindings.every((b) => typeof b.rules === "string" && b.rules.includes("拒：")), "bindings 带新口径 rules 摘要")
 assert.ok(snapD.bindings.every((b) => typeof b.pendingFindings === "number"), "bindings 暴露待清洗清单计数")
