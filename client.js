@@ -1,4 +1,5 @@
-// dsh-doc-write-gate v1.2 — client：左栏入口图标 + 整页面板 + 插件页行摘要
+// dsh-doc-write-gate v1.5.2 — client：左栏入口图标 + 整页面板 + 插件页行摘要
+// 1.5.1 面板收敛：常驻「已停问的候选」卡删除，改为折叠式「降噪管理」卡（计数徽标＋按需拉取），并新增人侧忽略清单编辑区。
 // 形态照本机已验证先例：__ModuleLoader__ 自包含工厂、require 仅宿主 react、无构建无裸 import。
 // 官方同风格 = --dsw-alias-* token + light-dark()/color-mix() 回退 + .5px 边框 + 类名前缀 dg-。
 // 布局约定（用户定案）：搜索只有一个输入框（名字→搜，绝对路径→直绑）；绑定按钮右列对齐；
@@ -25,8 +26,20 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     mountedAt: "挂载于", channel: "通道", empty: "还没有受管文档。在上面搜索或粘贴路径绑定。",
     gone: "文件当前读不到：绑定保留，恢复后可用", learned: "已记形态", pending: "待清洗",
     candTitle: "反复写入、建议考虑纳入（同一文档最多问两次）", mute: "不再询问",
-    mutedTitle: "已停问的候选（模型不再打扰，你仍可在这里绑定）", mutedTag: (a, d) => d > 0 ? "被拒绝" : "已问满 " + a + "/2",
     candMeta: (w, s) => "写入 " + w + " 次 · 结构行 " + s,
+    noiseTitle: "降噪管理", noiseMeta: (d, m, g) => "待你定 " + m + " · 已拒绝 " + d + " · 忽略 " + g,
+    secPending: "待你定", secDeclined: "已拒绝", showDec: (n) => "展开回看 " + n + " 条", hideDec: "收起",
+    emptyAll: "没有需要处理的项", staleCore: (v) => "面板已是新版，闸内核仍是 " + v + "——完全重启 DSH 后计数才准确",
+    tipForget: "清除＝重新计入候选：该文档若再被反复写入，模型会重新询问是否纳管",
+    tipGone: "只清文件已不在盘上的记录，无副作用",
+    tipAll: "连仍在盘上的拒绝记忆一并抹掉——这些文档日后会重新可被询问",
+    tipIgnore: "命中前缀即不再观察、不再询问、不可由模型绑定；至少到盘符/根下一层，已绑定文档不受影响",
+    expand: "展开", collapse: "收起", loading: "载入中…",
+    mutedTag: (a, d) => d > 0 ? "被拒绝" : "已问满 " + a + "/2",
+    forget: "清除记录",
+    ignoreTitle: "忽略清单", ignorePh: "粘贴要忽略的目录或文件绝对路径", ignoreAdd: "加入忽略", ignoreDel: "移除", ignoreEmpty: "暂无忽略规则",
+    unnoteGone: "清理失效记录", unnoteAll: "清除全部停问", confirmAll: (n) => "再点一次确认清除 " + n + " 条",
+    unnoteNone: "没有失效记录可清", unnoted: (n) => "已清除 " + n + " 条",
     selftest: "自检", selfOk: (n) => "链路自检通过 " + n + " 案", selfFail: "链路自检未过"
   } : {
     panel: "Write Gate", managed: "Guarded files", searchPh: "Type a file name to search, or paste an absolute path",
@@ -43,8 +56,20 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     mountedAt: "mounted", channel: "channel", empty: "No guarded files yet. Search or paste a path above.",
     gone: "file unreadable now; binding kept", learned: "recorded", pending: "to clean",
     candTitle: "Frequently written — consider guarding (asked at most twice)", mute: "Don't ask again",
-    mutedTitle: "Muted candidates (the model won't ask again — you can still bind here)", mutedTag: (a, d) => d > 0 ? "declined" : "asked " + a + "/2",
     candMeta: (w, s) => w + " writes · " + s + " structural lines",
+    noiseTitle: "Noise control", noiseMeta: (d, m, g) => m + " awaiting you · " + d + " declined · " + g + " ignored",
+    secPending: "Awaiting you", secDeclined: "Declined", showDec: (n) => "show " + n, hideDec: "collapse",
+    emptyAll: "nothing to handle", staleCore: (v) => "panel is current, gate core still " + v + " — fully restart DSH for accurate counts",
+    tipForget: "Forget puts it back in the pool: further writes make it a candidate again",
+    tipGone: "Removes only entries whose file no longer exists",
+    tipAll: "Also erases refusal memories for files still on disk — those become askable again",
+    tipIgnore: "A matching prefix stops observation, asking and model binding; must reach one level below the root",
+    expand: "Expand", collapse: "Collapse", loading: "loading…",
+    mutedTag: (a, d) => d > 0 ? "declined" : "asked " + a + "/2",
+    forget: "Forget",
+    ignoreTitle: "Ignore list", ignorePh: "Paste an absolute directory or file path to ignore", ignoreAdd: "Ignore", ignoreDel: "Remove", ignoreEmpty: "no ignore rules",
+    unnoteGone: "Clear stale", unnoteAll: "Clear all muted", confirmAll: (n) => "Click again to clear all " + n,
+    unnoteNone: "no stale records", unnoted: (n) => "cleared " + n,
     selftest: "Self-test", selfOk: (n) => "chain self-test passed (" + n + ")", selfFail: "self-test failed"
   }
   const CSS = [
@@ -82,6 +107,7 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     ".dg-spec{width:100%;min-height:96px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:11px;line-height:1.5;border:.5px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:8px;padding:6px;background:light-dark(#f7f7f8,#1b1b1c);color:inherit;box-sizing:border-box;resize:vertical}",
     ".dg-hint{font-size:11px;line-height:1.5;color:color-mix(in srgb,currentColor 55%,transparent)}",
     ".dg-sec{font-size:12px;font-weight:500;color:color-mix(in srgb,currentColor 65%,transparent);display:flex;align-items:center;gap:6px}",
+    ".dg-fold{cursor:pointer;user-select:none}",
     ".dg-group{display:flex;flex-direction:column;gap:6px;padding-top:2px}",
     ".dg-suggest{position:relative}",
     ".dg-suggest .dg-input{padding-right:30px}",
@@ -171,6 +197,39 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     const toWire = (b) => ({ id: b.id, path: b.path, label: b.label, mode: b.mode, enabled: b.enabled, budget: b.budget, spec: b.spec, rationaleKeys: b.rationaleKeys })
     const bindPath = (p) => applyBindings(current.concat([{ mode: "followDoc", enabled: true, path: p }]))
     const [open, setOpen] = React.useState(false)
+    const [noiseOpen, setNoiseOpen] = React.useState(false)
+    const [muted, setMuted] = React.useState(null)
+    const [ig, setIg] = React.useState("")
+    const [confirmAll, setConfirmAll] = React.useState(false)
+    const [showDec, setShowDec] = React.useState(false)
+    const [noiseMsg, setNoiseMsg] = React.useState("")
+    const pendingN = (snap && snap.mutedPending) || 0
+    const mutedTotal = (snap && snap.mutedCount) || 0
+    const declinedN = Math.max(0, mutedTotal - pendingN)
+    const igN = ((snap && snap.ignore) || []).length
+    const mutedRow = (cd) => h("div", { key: cd.path, className: "dg-hit" },
+      h("span", { className: "dg-path" }, cd.path),
+      h("span", { className: "dg-badge" }, T.mutedTag(cd.asked, cd.declined)),
+      h("button", { className: "dg-btn dg-btnfix", onClick: () => bindPath(cd.path) }, T.bind),
+      h("button", { className: "dg-btn dg-btnfix", title: T.tipForget, onClick: async () => {
+        try { await post("unnote", { path: cd.path }); setMuted(await post("muted", showDec ? { all: true } : {})); reload() } catch (er) { setErr(String(er.message || er)) } } }, T.forget))
+    const toggleDec = async () => {
+      try { const all = !showDec; setMuted(await post("muted", all ? { all: true } : {})); setShowDec(all) } catch (er) { setErr(String(er.message || er)) }
+    }
+    const runUnnote = async (all) => {
+      try {
+        const v = await post("unnote-all", all ? { all: true } : {})
+        setSnap(v.snapshot)
+        setMuted(await post("muted"))
+        setConfirmAll(false)
+        setNoiseMsg(v.removed ? T.unnoted(v.removed) : T.unnoteNone)
+      } catch (err) { setErr(String(err.message || err)) }
+    }
+    const toggleNoise = async () => {
+      const n = !noiseOpen
+      setNoiseOpen(n)
+      if (n && muted === null) { try { setMuted(await post("muted")) } catch (e) { setErr(String(e.message || e)); setMuted([]) } }
+    }
     const timer = React.useRef(null)
     const leaveTimer = React.useRef(null)
     const cancelLeave = () => { if (leaveTimer.current) { clearTimeout(leaveTimer.current); leaveTimer.current = null } }
@@ -213,6 +272,7 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
         h("button", { className: "dg-btn", onClick: async () => { try { setSelf(await post("selftest")) } catch (e) { setSelf({ ok: false, cases: [], note: String(e.message || e) }) } } }, T.selftest)),
       self ? h("div", { className: "dg-hint" + (self.ok ? "" : " dg-err") }, self.ok ? T.selfOk(self.total || (self.cases || []).length) : T.selfFail + "：" + (self.cases || []).filter((c) => !c.pass).map((c) => c.name + (c.detail ? "（" + c.detail + "）" : "")).join("；") + (self.note ? " " + self.note : "")) : null,
       err ? h("div", { className: "dg-badge dg-err" }, err) : null,
+      snap && snap.mutedPending === undefined ? h("div", { className: "dg-badge dg-err" }, T.staleCore(snap.version)) : null,
       h("div", { className: "dg-body" },
       h("div", { className: "dg-card" },
         h("div", { className: "dg-suggest", onMouseEnter: () => { cancelLeave(); if (hits) setOpen(true) }, onMouseLeave: scheduleLeave, onFocus: () => { cancelLeave(); if (hits) setOpen(true) } },
@@ -232,12 +292,36 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
           cd.asked > 0 ? h("span", { className: "dg-badge" }, "已问 " + cd.asked + "/2") : null,
           h("button", { className: "dg-btn dg-btnfix", onClick: () => bindPath(cd.path) }, T.bind),
           h("button", { className: "dg-btn dg-btnfix", onClick: async () => { try { await post("note", { path: cd.path, kind: "declined" }); reload() } catch (e) {} } }, T.mute))))) : null,
-      snap && snap.muted && snap.muted.length ? h("div", { className: "dg-card" },
-        h("div", { className: "dg-sec" }, T.mutedTitle),
-        h("div", { className: "dg-list" }, snap.muted.map((cd) => h("div", { key: cd.path, className: "dg-hit" },
-          h("span", { className: "dg-path" }, cd.path),
-          h("span", { className: "dg-badge" }, T.mutedTag(cd.asked, cd.declined)),
-          h("button", { className: "dg-btn dg-btnfix", onClick: () => bindPath(cd.path) }, T.bind))))) : null,
+      h("div", { className: "dg-card" },
+        h("div", { className: "dg-sec dg-fold", onClick: toggleNoise }, T.noiseTitle,
+          h("span", { className: "dg-badge" }, T.noiseMeta(declinedN, pendingN, igN)),
+          h("span", { className: "dg-badge" }, noiseOpen ? T.collapse : T.expand)),
+        noiseOpen ? h("div", { className: "dg-list" },
+          muted === null ? h("div", { className: "dg-hint" }, T.loading) : null,
+          muted !== null && pendingN === 0 && declinedN === 0 && igN === 0 ? h("div", { className: "dg-hint" }, T.emptyAll) : null,
+          pendingN > 0 ? h("div", { className: "dg-sec" }, T.secPending, h("span", { className: "dg-badge" }, String(pendingN))) : null,
+          muted !== null ? muted.filter((x) => x.declined <= 0).map(mutedRow) : null,
+          declinedN > 0 ? h("div", { className: "dg-hit" },
+            h("div", { className: "dg-sec", style: { flex: "1 1 auto" } }, T.secDeclined, h("span", { className: "dg-badge" }, String(declinedN))),
+            h("button", { className: "dg-btn dg-btnfix", onClick: toggleDec }, showDec ? T.hideDec : T.showDec(declinedN))) : null,
+          showDec && muted !== null ? muted.filter((x) => x.declined > 0).map(mutedRow) : null,
+          h("div", { className: "dg-sec", style: { marginTop: "8px" } }, T.ignoreTitle, h("span", { className: "dg-badge" }, String(igN))),
+          igN === 0 ? h("div", { className: "dg-hint", title: T.tipIgnore }, T.ignoreEmpty) : null,
+          ((snap && snap.ignore) || []).map((x) => h("div", { key: x.prefix, className: "dg-hit" },
+            h("span", { className: "dg-path" }, x.show || x.prefix),
+            h("button", { className: "dg-btn dg-btnfix", onClick: async () => {
+              try { const v = await post("ignore", { op: "del", prefix: x.prefix }); setSnap(v.snapshot); setMuted(await post("muted")) } catch (e) { setErr(String(e.message || e)) } } }, T.ignoreDel))),
+          h("div", { className: "dg-hit" },
+            h("input", { className: "dg-input", placeholder: T.ignorePh, value: ig, onChange: (e) => setIg(e.target.value), style: { flex: "1 1 auto", minWidth: "0" } }),
+            h("button", { className: "dg-btn dg-btnfix", title: T.tipIgnore, onClick: async () => {
+              try { const v = await post("ignore", { op: "add", prefix: ig }); setSnap(v.snapshot); setIg(""); setMuted(await post("muted")) } catch (e) { setErr(String(e.message || e)) } } }, T.ignoreAdd)),
+          noiseMsg ? h("div", { className: "dg-hint" }, noiseMsg) : null,
+          h("div", { className: "dg-hit", style: { justifyContent: "flex-end" } },
+            h("button", { className: "dg-btn dg-btnfix", title: T.tipGone, onClick: () => runUnnote(false) }, T.unnoteGone),
+            h("button", { className: "dg-btn dg-btnfix" + (confirmAll ? " dg-err" : ""), title: T.tipAll, onClick: () => {
+              if (confirmAll) { runUnnote(true) } else { setConfirmAll(true); setNoiseMsg("") } } },
+              confirmAll ? T.confirmAll(mutedTotal) : T.unnoteAll)))
+          : null),
       h("div", { className: "dg-card" },
         h("div", { className: "dg-sec" }, T.managed),
         current.length === 0 ? h("div", { className: "dg-hint" }, T.empty) : null,
@@ -267,4 +351,3 @@ window.__ModuleLoader__.load({ id: "dsh-doc-write-gate", factory(require) {
     }
   }
 } })
-

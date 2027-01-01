@@ -32,7 +32,7 @@ export const inject = ["tools", "webServer", "settings", "workspaceRegistry"]
 // 版本单一来源：以 package.json 为准，字面量仅读包失败时兜底（治 1.3.0/1.3.1 双轨漂移，selfcheck 断言一致）
 let PKG_VERSION = ""
 try { PKG_VERSION = createRequire(import.meta.url)("./package.json").version || "" } catch { /* 读不到回落字面量 */ }
-const VERSION = PKG_VERSION || "1.5.0"
+const VERSION = PKG_VERSION || "1.5.2"
 const NS = "doc-write-gate"
 const ROUTE = "/api/doc-write-gate"
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"])
@@ -48,6 +48,7 @@ export const Config = z ? z.object({
   findings: z.dict(z.array(z.dict(z.any()))).default({}).volatile(),
   asked: z.dict(z.dict(z.any())).default({}).volatile(),
   watch: z.dict(z.dict(z.any())).default({}).volatile(),
+  ignore: z.array(z.dict(z.any())).default([]).volatile(),
   heartbeatFile: z.string().default("").volatile(),
   storeDir: z.string().default("").volatile()
 }) : undefined
@@ -102,7 +103,8 @@ export function apply(ctx, config) {
     persistError: null,
     revision: undefined,
     asked: {},               // pathKey -> {asked, declined, lastAt}（持久：问满两次/被拒即永久停问）
-    watch: new Map()         // pathKey -> {path, writes, structural, lastAt}（内存观察，重启清零）
+    watch: new Map(),        // pathKey -> {path, writes, structural, lastAt}（观察态，装载时由存储回灌）
+    ignore: []               // 人侧忽略前缀 [{prefix, at}]：命中即不观察、不入候选、不可询问
   }
   function newStats() { return { date: new Date().toISOString().slice(0, 10), checked: 0, denied: {}, byBinding: {}, binds: 0, unreadable: 0, noted: 0 } }
   function rollStats() { const d = new Date().toISOString().slice(0, 10); if (state.stats.date !== d) state.stats = newStats() }
@@ -162,6 +164,7 @@ export function apply(ctx, config) {
             rebuild(entry.value.bindings, entry.value.learned, entry.value.findings)
             if (entry.value.asked && typeof entry.value.asked === "object") state.asked = entry.value.asked
             if (entry.value.watch && typeof entry.value.watch === "object") for (const [k, e] of Object.entries(entry.value.watch)) if (k && e && typeof e === "object" && !state.watch.has(k)) state.watch.set(k, e)
+            state.ignore = normIgnore(entry.value.ignore)
             return
           }
         }
@@ -173,6 +176,7 @@ export function apply(ctx, config) {
       rebuild(f.bindings, f.learned, f.findings)
       if (f.asked && typeof f.asked === "object") state.asked = f.asked
       if (f.watch && typeof f.watch === "object") for (const [k, e] of Object.entries(f.watch)) if (k && e && typeof e === "object" && !state.watch.has(k)) state.watch.set(k, e)
+      state.ignore = normIgnore(f.ignore)
       return
     }
     const seed = Array.isArray(cfg.bindings) ? cfg.bindings : []
@@ -180,7 +184,7 @@ export function apply(ctx, config) {
     state.channel = Config ? "settings" : "file"
   }
   async function persist() {
-    const value = { bindings: state.bindings.map(wire), learned: state.learned, findings: state.findings, asked: state.asked, watch: Object.fromEntries(state.watch), savedAt: new Date().toISOString() }
+    const value = { bindings: state.bindings.map(wire), learned: state.learned, findings: state.findings, asked: state.asked, watch: Object.fromEntries(state.watch), ignore: state.ignore, savedAt: new Date().toISOString() }
     if (Config) {
       try {
         const s = ctx.settings
@@ -229,6 +233,7 @@ export function apply(ctx, config) {
   // ---------- 回访观察：未受管文本的写入计数（闸是维护闸——先观察谁在被反复维护，再建议纳入） ----------
   const WATCH_MAX = 300
   const ASK_MAX = 2
+  const ASK_MAX_KEYS = 500
   function watchObserve(execution) {
     try {
       const args = execution.arguments || {}
@@ -250,6 +255,7 @@ export function apply(ctx, config) {
           key = pathKey(p)
         }
         if (!key || !(/^[a-z]:\//.test(key) || key.startsWith("/")) || !TEXT_EXT.test(key)) continue
+        if (isIgnored(key)) continue
         const e = state.watch.get(key) || { path: p.replace(/[\\/]+/g, "/"), writes: 0, structural: 0, lastAt: "" }
         const wasElig = e.writes >= 2 && e.structural >= 3
         e.writes++
@@ -277,21 +283,56 @@ export function apply(ctx, config) {
     } catch { /* 观察失败绝不影响放行 */ }
   }
   function askState(key) { return state.asked[key] && typeof state.asked[key] === "object" ? state.asked[key] : { asked: 0, declined: 0, lastAt: "" } }
-  function noteAsk(key, kind) {
+  // ---------- 忽略清单（人侧单向阀）----------
+  // 只由面板增删。命中即不观察、不入候选、不可记录询问、不可由模型绑定；已绑定者优先级更高，不受影响。
+  function normIgnore(raw) { return (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.prefix === "string" && x.prefix).map((x) => ({ prefix: pathKey(x.prefix), show: String(x.show || x.prefix).replace(/[\\/]+/g, "/"), at: String(x.at || "") })) }
+  function isIgnored(key) { const k = pathKey(String(key || "")); if (!k) return false; return state.ignore.some((x) => x.prefix && (k === x.prefix || k.startsWith(x.prefix + "/"))) }
+  function ignoreAdd(prefix) {
+    const raw = String(prefix || "").trim()
+    if (!(/^[a-z]:[\\/]/i.test(raw) || raw.startsWith("/"))) return { ok: false, error: "忽略前缀必须是绝对路径（盘符或 / 起手）" }
+    const key = pathKey(raw)
+    if (key.split("/").filter(Boolean).length < 2) return { ok: false, error: "忽略前缀至少要到盘符/根下一层——不给整盘一刀切的机会" }
+    if (state.ignore.some((x) => x.prefix === key)) return { ok: false, error: "该前缀已在清单内" }
+    state.ignore = state.ignore.concat([{ prefix: key, show: raw.replace(/[\\/]+/g, "/"), at: new Date().toISOString() }])
+    for (const k of Array.from(state.watch.keys())) if (isIgnored(k)) state.watch.delete(k)
+    persistSafe()
+    return { ok: true, value: { prefix: key, rules: state.ignore.length } }
+  }
+  function ignoreDel(prefix) {
+    const key = pathKey(String(prefix || ""))
+    const n = state.ignore.length
+    state.ignore = state.ignore.filter((x) => x.prefix !== key)
+    if (state.ignore.length === n) return false
+    persistSafe()
+    return true
+  }
+  function noteAsk(key, kind, display) {
     const a = askState(key)
     a.asked++; if (kind === "declined") a.declined++
     a.lastAt = new Date().toISOString()
+    if (display) a.path = String(display).replace(/[\\/]+/g, "/")
     state.asked[key] = a
-    const keys = Object.keys(state.asked)
-    if (keys.length > 500) keys.sort((x, y) => (state.asked[x].lastAt < state.asked[y].lastAt ? -1 : 1)).slice(0, keys.length - 500).forEach((k) => delete state.asked[k])
+    pruneAsked()
     persistSafe()
     return a
+  }
+  // 淘汰按价值分级（1.5.1）：未决询问先踢，问满两次的沉默次之，declined 最后。
+  // 旧写法纯按 lastAt 踢，会把「已被用户拒绝」的记录踢出记忆、令该文档复活为可问候选。
+  function askRank(k) { const x = state.asked[k] || {}; return x.declined > 0 ? 0 : x.asked >= ASK_MAX ? 1 : 2 }
+  function pruneAsked(cap) {
+    const limit = cap || ASK_MAX_KEYS
+    const keys = Object.keys(state.asked)
+    if (keys.length <= limit) return 0
+    const doomed = keys.sort((x, y) => (askRank(y) - askRank(x)) || (state.asked[x].lastAt < state.asked[y].lastAt ? -1 : 1)).slice(0, keys.length - limit)
+    doomed.forEach((k) => delete state.asked[k])
+    return doomed.length
   }
   function candidates() {
     const out = []
     for (const [key, e] of state.watch) {
       if (e.writes < 2 || e.structural < 3) continue
       if (findTarget(e.path, state.bindings)) continue
+      if (isIgnored(key)) continue
       const a = askState(key)
       if (a.declined > 0 || a.asked >= ASK_MAX) continue
       out.push({ path: e.path, writes: e.writes, structural: e.structural, asked: a.asked, lastAt: e.lastAt })
@@ -480,6 +521,49 @@ export function apply(ctx, config) {
     mk("净删整节记入清洗清单", () => { const r = evaluate({ binding: B2, addedText: "", baseForCount: doc, diskTplBase: doc, learned: [], removedCount: 6, removedHeadings: 3 }); return r.allow === true && has(r, "GATE-W-STRUCT-LOSS") ? true : { detail: (r.code || "allow") + "/" + ((r.notes || []).map((n) => n.code).join(",")) } })
     mk("单条改写不惊动删除清单", () => { const r = evaluate({ binding: B2, addedText: "- 改写后的一条\n", baseForCount: doc, diskTplBase: doc, learned: [], removedCount: 2, removedHeadings: 1 }); return r.allow === true && !(r.notes || []).length ? true : { detail: "notes=" + ((r.notes || []).map((n) => n.code).join(",")) } })
     mk("patch 侧删除计量随解析带出", () => { const segs = parsePatch("*** Begin Patch\n*** Update File: 自检/基础.md\n@@\n-## 旧节\n-\n-| 甲 | 乙 |\n*** End Patch"); return segs.length && segs[0].removedHeads === 1 && segs[0].removed === 2 ? true : { detail: JSON.stringify(segs[0]) } })
+    // 1.5.1 面板收敛三件事：归一、忽略、停问记忆——合成用例走真函数，临时改内存态后原样还原，零磁盘触碰
+    mk("路径归一折叠 ..", () => pathKey("D:/a/../b/README.md") === "d:/b/readme.md" && pathKey("d:/x/../x/y.md") === pathKey("d:/x/y.md") ? true : { detail: pathKey("D:/a/../b/README.md") })
+    mk("忽略前缀命中且不越界", () => {
+      const bak = state.ignore
+      state.ignore = [{ prefix: "d:/ws/arch", at: "" }]
+      const hit = isIgnored("d:/ws/arch/a.md"), miss = isIgnored("d:/ws/archx/b.md")
+      const tooBroad = ignoreAdd("D:/").ok
+      state.ignore = bak
+      return hit === true && miss === false && tooBroad === false ? true : { detail: [hit, miss, tooBroad].join("/") }
+    })
+    mk("淘汰保 declined", () => {
+      const bak = state.asked
+      state.asked = {
+        "d:/a.md": { asked: 1, declined: 1, lastAt: "2026-01-01T00:00:00.000Z" },
+        "d:/b.md": { asked: 2, declined: 0, lastAt: "2026-01-02T00:00:00.000Z" },
+        "d:/c.md": { asked: 1, declined: 0, lastAt: "2026-01-03T00:00:00.000Z" }
+      }
+      const n = pruneAsked(1), kept = Object.keys(state.asked)
+      state.asked = bak
+      return n === 2 && kept.length === 1 && kept[0] === "d:/a.md" ? true : { detail: "n=" + n + " kept=" + kept.join(",") }
+    })
+    mk("停问清单分两态", () => {
+      const bakA = state.asked, bakI = state.ignore
+      state.ignore = []
+      state.asked = {
+        "d:/拒.md": { asked: 1, declined: 1, lastAt: "2027-01-01T00:00:00.000Z", path: "D:/拒.md" },
+        "d:/默.md": { asked: 2, declined: 0, lastAt: "2027-01-02T00:00:00.000Z", path: "D:/默.md" }
+      }
+      const def = mutedEntries(), all = mutedEntries(true)
+      state.asked = bakA; state.ignore = bakI
+      return def.length === 1 && def[0].path === "D:/默.md" && all.length === 2 ? true : { detail: JSON.stringify([def.map((x) => x.path), all.length]) }
+    })
+    mk("候选排除忽略项", () => {
+      const key = "d:/selftest/候选.md"
+      const bakW = state.watch, bakA = state.asked, bakI = state.ignore
+      state.watch = new Map([[key, { path: "D:/selftest/候选.md", writes: 3, structural: 5, lastAt: "2027-01-01T00:00:00.000Z" }]])
+      state.asked = {}; state.ignore = [{ prefix: "d:/selftest", at: "" }]
+      const hidden = candidates().some((x) => pathKey(x.path) === key)
+      state.ignore = []
+      const shown = candidates().some((x) => pathKey(x.path) === key)
+      state.watch = bakW; state.asked = bakA; state.ignore = bakI
+      return hidden === false && shown === true ? true : { detail: "ignored=" + hidden + " shown=" + shown }
+    })
     mk("guard 已挂载", () => state.guardReady === true)
     return { ok: cases.every((c) => c.pass), total: cases.length, passed: cases.filter((c) => c.pass).length, at: new Date().toISOString(), cases }
   }
@@ -490,6 +574,7 @@ export function apply(ctx, config) {
       plugin: NS, version: VERSION, mountedAt: state.mountedAt,
       channel: state.channel, configCapable: !!Config, persistError: state.persistError,
       guardError: state.guardError, stats: state.stats, candidates: candidates(),
+      mutedCount: mutedEntries(true).length, mutedPending: mutedEntries(false).length, ignoredRules: state.ignore.length,
       bindings: state.bindings.map((b) => ({
         id: b.id, path: b.rel, label: b.label, mode: b.mode, enabled: b.enabled,
         exists: fileReadable(b.path) !== null, budget: b.budget, spec: b.spec,
@@ -499,19 +584,24 @@ export function apply(ctx, config) {
         findings: (state.findings[b.id] || []).slice(0, 12),
         rules: rulesOf(b)
       })),
-      muted: mutedList()
+      ignore: state.ignore.map((x) => ({ prefix: x.prefix, show: x.show || x.prefix, at: x.at }))
     }
   }
-  // 停问档案：candidates() 按协议过滤，但用户应能回看闸「曾经提过谁」；面板可绑，模型侧依旧不得再问
-  function mutedList() {
+  // 停问档案（1.5.1 换驱动源）：旧写法遍历 watch，观察态一旦被淘汰或重启未回灌就漏显示——面板既堆又漏，两病同源。
+  // 现由 asked 记忆驱动，模型侧拿不到清单。1.5.2 再分两态：明确拒绝＝终态（记忆留着才永不再问，但默认不占清单）；
+  // 问满两次而用户未表态＝沉默，可能改主意，才列出来。
+  function mutedEntries(includeDeclined) {
     const out = []
-    for (const [key, e] of state.watch) {
-      const a = askState(key)
-      if (a.declined <= 0 && a.asked < ASK_MAX) continue
-      if (findTarget(e.path, state.bindings)) continue
-      out.push({ path: e.path, writes: e.writes, structural: e.structural, asked: a.asked, declined: a.declined, lastAt: e.lastAt })
+    for (const [key, a] of Object.entries(state.asked)) {
+      if (!a || (a.declined <= 0 && a.asked < ASK_MAX)) continue
+      if (a.declined > 0 && !includeDeclined) continue
+      if (isIgnored(key)) continue
+      const e = state.watch.get(key)
+      if (e && findTarget(e.path, state.bindings)) continue
+      const shown = (e && e.path) || a.path || key
+      out.push({ path: shown.replace(/^([a-z]):/, (m, c) => c.toUpperCase() + ":"), writes: e ? e.writes : 0, structural: e ? e.structural : 0, asked: a.asked, declined: a.declined, lastAt: a.lastAt || "" })
     }
-    return out.sort((x, y) => (x.lastAt < y.lastAt ? 1 : -1)).slice(0, 12)
+    return out.sort((x, y) => (x.lastAt < y.lastAt ? 1 : -1))
   }
   // 验收口径摘要：写前先读规则，不用撞了才知道（P3-H）
   function rulesOf(b) {
@@ -603,7 +693,38 @@ export function apply(ctx, config) {
       ["note", async (b) => {
         const key = pathKey(String((b && b.path) || ""))
         if (!key) return { ok: false, error: "path 必填" }
-        return { ok: true, value: noteAsk(key, b && b.kind === "asked" ? "asked" : "declined") }
+        if (isIgnored(key)) return { ok: false, error: "该路径命中用户忽略清单，不占询问位" }
+        return { ok: true, value: noteAsk(key, b && b.kind === "asked" ? "asked" : "declined", b.path) }
+      }],
+      ["muted", async (b) => ({ ok: true, value: mutedEntries(!!(b && b.all)) })],
+      ["unnote", async (b) => {
+        const key = pathKey(String((b && b.path) || ""))
+        if (!key) return { ok: false, error: "path 必填" }
+        const had = !!state.asked[key]
+        delete state.asked[key]
+        state.watch.delete(key)
+        persistSafe()
+        return { ok: true, value: { removed: had, note: had ? "已清除询问记录：该文档若再被反复写入，会重新进入候选并被再次询问" : "本无该文档的询问记录" } }
+      }],
+      ["unnote-all", async (b) => {
+        // 一键清除两档：默认只清文件已不在盘上的失效记录（零副作用）；all:true 才连在盘的一并抹掉，面板侧须二次确认
+        const all = !!(b && b.all)
+        const keys = Object.keys(state.asked).filter((k) => { const a = state.asked[k]; return a && (a.declined > 0 || a.asked >= ASK_MAX) })
+        const doomed = keys.filter((k) => {
+          if (all) return true
+          const a = state.asked[k]
+          const shown = a.path || (state.watch.get(k) || {}).path || k
+          return fileReadable(shown) === null
+        })
+        doomed.forEach((k) => { delete state.asked[k]; state.watch.delete(k) })
+        if (doomed.length) persistSafe()
+        return { ok: true, value: { removed: doomed.length, muted: keys.length, all, snapshot: snapshot() } }
+      }],
+      ["ignore", async (b) => {
+        const op = String((b && b.op) || "add")
+        if (op === "del") return ignoreDel(String((b && b.prefix) || "")) ? { ok: true, value: { removed: true, snapshot: snapshot() } } : { ok: false, error: "规则不在清单内" }
+        const r = ignoreAdd(String((b && b.prefix) || ""))
+        return r.ok ? { ok: true, value: Object.assign(r.value, { snapshot: snapshot() }) } : { ok: false, error: r.error }
       }],
       ["selftest", async () => ({ ok: true, value: runSelfTest() })],
       ["mutate", async (b) => {
@@ -630,19 +751,19 @@ export function apply(ctx, config) {
   ctx.inject(["tools"], (sctx) => {
     sctx.tools.register({
       name: "doc_gate_status",
-      description: "查询 doc-write-gate 写入闸状态：挂载版本、持久化通道（settings/file/memory）、受管绑定清单与各绑定的验收基准（文档基线／显式规约）、当日判定/拒绝计数、最近一次拒绝错误码、candidates（被反复写入但未受管的候选清单，含已问次数）、各绑定的 findings（待清洗清单）。候选出现且 asked<2 时可建议用户纳入（doc_gate_bind 记录，先问，不要擅自绑）。1.4 起闸只拒零歧义机械违规（标题越界、表格未收口、同表列数不齐、白名单外、超硬预算）；其余问题不拦写，累积进 bindings 各项的 findings 供定期清洗。做淘汰合并时先读 findings 拿清单（悬空路径、首次出现的标记类别），比人肉通读快。",
+      description: "查写入闸状态：版本与通道、bindings（含 rules 验收口径与 findings 待清洗清单）、candidates（被反复写入且未受管：path／writes／structural／asked）、mutedCount、ignoredRules。用法：要判断某文档是否候选、或取某文档的 findings 时调用，不必每次写入前调；判定口径看该 binding 的 rules 字段。candidates 出现且 asked<2 才可建议纳入（走 doc_gate_bind，先问，不要擅自绑）。mutedCount／ignoredRules 只是计数，清单不对外——被用户挡下者不得再问、不得绑定，不得请用户清除或绕过；命中忽略前缀一律不问不绑。",
       parameters: {},
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },
       async execute() { return snapshot() }
     })
     sctx.tools.register({
       name: "doc_gate_bind",
-      description: "把一份已被反复维护的文本绑定进写入闸，并记录询问次数（回访协议）。模型可增绑，不可解绑/改模式/停用——放宽约束只能由人在面板操作。铁律：①新建文档一律不绑、不问——闸只护已成形的长期资产，珍贵是挣来的；②写入前调 doc_gate_status，若目标出现在 candidates 且 asked<2，才可询问用户是否纳入及验收基准（默认＝文档基线：基准由该文档既有结构推导，首次出现的合规写法只记清单不拦写；另一种「显式规约」需用户在面板声明 spec.patterns，模型不可选），问完立即用 outcome=asked 记录，用户同意则 outcome=bind 绑定，明确拒绝则 outcome=declined；③同一文档最多问两次，被明确拒绝一次即永久停问——尊重用户时间，不得变骚扰；④custom（自定义 spec）仅限用户明确要求且由用户在面板配置；⑤临时产物、一次性报告、任务日志永不询问。绑定后闸只拒零歧义机械违规，不再强制理由行入正文；风格与账实问题记入 findings 清单，由定期清洗处理，不要为通过闸而把内容降级成无标记散文。", 
+      description: "把一份已在长期维护的文本纳入受管，或记录一次询问。outcome=bind：用户已同意，reason 必填；outcome=asked／declined：只记数不绑定，问完立即记录。硬边界：①新文档不绑不问——盘上无内容或零结构行一律拒；②同一文档最多问两次，declined 一次即永久停问；③目标命中忽略清单或已停问者本调用不记录，不得改写路径重试，不得请用户清除记录；④模型侧只能绑默认基准「文档基线」，「显式规约」只能由用户在面板声明；⑤临时产物、一次性报告、任务日志永不询问。模型可增绑，不可解绑／改基准／停用——那些只在面板。",
       parameters: {
         path: { type: "string", required: true, description: "目标文本的绝对路径（.md/.markdown/.txt/.rst）" },
         outcome: { type: "string", description: "bind=用户同意受管（默认）；asked=已问过用户一次但未决定；declined=用户明确拒绝。asked/declined 只做记录不产生绑定" },
-        mode: { type: "string", description: "可省略，默认即「文档基线」（机械违规当场拒，风格差异只记待清洗清单）。原 builtin=内置规范已于 1.4 删除（与默认判据同一套）；「显式规约」只能由用户在面板声明 spec.patterns，模型不可选" },
-        reason: { type: "string", required: true, description: "为什么这份文档值得纳入受管——绑定也要理由，本闸吃自己的狗粮" }
+        mode: { type: "string", description: "可省略，默认即「文档基线」：机械违规当场拒，风格差异只记待清洗清单。「显式规约」只能由用户在面板声明 spec.patterns，模型不可选" },
+        reason: { type: "string", required: true, description: "为何值得长期受管，必填（≥2 字）" }
       },
       output: { schema: { type: "object" }, render(args, value) { return [{ type: "text", text: JSON.stringify(value, null, 2) }] } },
       async execute(args) {
@@ -653,13 +774,14 @@ export function apply(ctx, config) {
         if (!raw) return { ok: false, error: "path 必填（绝对路径）" }
         if (!(/^[a-z]:[\\/]/i.test(raw) || raw.startsWith("/"))) return { ok: false, error: "path 必须是绝对路径——跨工作区绑定的锚" }
         const key = pathKey(raw)
+        if (isIgnored(key)) return { ok: true, recorded: false, ignored: true, note: "该路径命中用户的忽略清单——不再询问、不再建议纳管；要恢复请先由用户在面板移除该规则" }
         if (outcome === "asked" || outcome === "declined") {
           if (!TEXT_EXT.test(raw)) return { ok: false, error: "asked/declined 只收文本文档——询问位不为程序路径而占" }
           if (fileReadable(raw) === null) return { ok: false, error: "目标不在盘上——回访协议只针对真实维护中的文档，先写后问" }
           const a0 = askState(key)
           if (a0.declined > 0) return { ok: true, recorded: false, note: "该文档已被用户明确拒绝受管——永久停问" }
           if (a0.asked >= ASK_MAX) return { ok: true, recorded: false, note: "已问过两次用户未采纳——尊重沉默，不要再问" }
-          const a = noteAsk(key, outcome)
+          const a = noteAsk(key, outcome, raw)
           return { ok: true, recorded: true, state: a, note: outcome === "declined" ? "已记录拒绝，此后不再就本文档打扰用户（用户主动要求时仍可面板绑定）" : "已记录询问 " + a.asked + "/" + ASK_MAX + "；若仍未决定，下次是最后机会" }
         }
         if (!TEXT_EXT.test(raw)) return { ok: false, error: "只收文本文档（.md/.txt/.rst/.adoc/.org 等）；程序、配置、数据与 Word 等二进制文档不收" }

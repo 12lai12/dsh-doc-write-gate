@@ -68,6 +68,10 @@ The gate protects existing text — **protection is earned, not presumed**:
 - **New files are never bound or asked about**: write freely first. `doc_gate_bind` rejects paths that do not exist or hold no structural line.
 - **The gate watches who is actually being maintained**: an unbound file written 2+ times with a skeleton shows up in `candidates` (also visible in the panel, with bind / mute buttons).
 - **The model may ask at most twice**: record every ask with `outcome=asked`; two asks permanently mute the file, and one explicit `declined` mutes it forever. Counters persist across restarts.
+- **Muted files stop crowding the panel**: the "Noise control" card is one collapsed line (`N declined · M unanswered · K ignore rules`); the list is fetched only when you expand it, and it is driven by the ask memory rather than the observation state, so nothing silently disappears after a restart.
+- **A refusal is terminal**: files you explicitly declined are counted but not listed — keeping that memory is what guarantees they are never asked about again, and the panel never grows. Expand "Show N declined" to review them; only files where the model asked twice with no answer are listed by default, since that is the case where you might change your mind.
+- **Two bulk actions**: "Clear stale" removes only entries whose file no longer exists (free of side effects); "Clear all muted" needs a second confirming click, because it also erases refusal memories — those files become askable again. Per-row "Forget" does the same for one file.
+- **Ignore list**: register a directory or file prefix in the panel (at least one level below the root). A match stops observation, removes it from candidates and blocks model binding — one rule silences a whole class of paths (archives, scratch output). Bound files outrank ignore rules, and only a human can edit the list.
 - Users can bind/unbind/change modes in the panel anytime — loosening constraints is a human-only lever; the model can only add bindings, and must justify them.
 
 ## Error Codes
