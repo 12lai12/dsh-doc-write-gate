@@ -90,6 +90,15 @@
 
 ## 发布状态
 
+- **1.5.2（2027-01-01，三通道同发）**：
+  - **门禁**：四件套全绿（selfcheck／host-sim 含 E13-E15／client-sim 含新增渲染段／tests 51 项）；随包 11 文件解包核验，无 scripts／tests／本档案；扫随包文件零账户名——顺手把 selftest 合成路径里的私有目录名换成中性词；心跳 version=1.5.2、guardApi=ok。
+  - **GitHub**：`main → 14bddf9`，附身标签 `v1.5.2 → 14bddf9`（标签对象 `e0a32a7c`）；SSH 推送，`ls-remote` 三向对账一致后才继续。
+  - **npm**：`dist-tags.latest = 1.5.2`，tarball 48,505B、sha1 `8e8346f7258034c8c0724f72fa548803adbc0f07`；三判据齐备（latest 已切＝线上 shasum＝下载件 SHA1，制品端点 200）。传播耗时约 1 分钟（round 0-2 仍 1.5.0，round 3 就绪）。npm CLI 本机无常驻，现下 npm@12.2.3 解出使用。
+  - **npmmirror**：sync 受理 id `6b3780b5d20fdc60e7837bcf`；95 秒后复核 latest=1.5.2、shasum 与 npm 一致。
+  - **dsh-market**：新开更新 PR **#28862**（fork 分支 `gate-1.5.2`，条目 commit `83ffb9e4`，changedFiles=1、+2/−2 即两行描述）——#26157／#27116 均已 MERGED，按手册不往旧分支追加。待维护者合并，合并后由每日探测（cron `23 2 * * *`）把 install 切成 npm 包名。
+  - **一次操作失误（如实记）**：解 npm CLI 时 `tar -xzf` 落进 `_dsh\临时\` 里**上次发布残留的同名 `package` 目录**，随后 `Rename-Item` 把混合目录整体改名成 `npmcli`——插件暂存件与 npm CLI 内容并置，插件的 LICENSE／README.md／package.json 被 npm 同名件覆盖。源码原件俱在、无实质损失；已删混入的四个插件文件复原。**教训**：造暂存树与解第三方包不得共用同一层目录名，须各用带版本号的独立目录（本次已改 `stage-152`／`unpack-152`）。
+  - **公开仓既有本机标识（非本次引入）**：本档案在 HEAD 里含账户名两处、工作区名三处（1.4.2／1.5.x 的执行器与复验记录）；本次新增行已中性化。是否把本档案与设计稿摘出 git 跟踪、或改写历史清除，待用户拍板。
+
 - **1.5.0（2026-12-27，三通道同发）**：
   - **运行态先行核验**：本机 18:0x 第二次重启后 `doc_gate_status`＝**1.5.0**、通道 file、五绑定齐、guardError 无；`rules` 摘要不再出现「拒：拒：」；真机两笔活体验证——写一条大写盘符悬空指针确实进 `findings`（修盲生效），提交 5 列表格行的前 4 列不再新增误记条目（edit 合并口径生效）。面板 selftest 路由需登录态（同源 POST 得 401），故 15/15 取自装载层同一条 handler。
   - **GitHub**：`main → 526c48d`，附身标签 `v1.5.0 → 526c48d`（标签对象 `a29f14ef`）；推送走 SSH，`ls-remote` 三向对账一致后才继续。
@@ -104,7 +113,7 @@
   - **发布方式变更（重要）**：向已有包追加版本**不能再走 1.3.2 那套手工整包 PUT**——registry 回 `403 You cannot publish over the previously published versions: 1.3.3`，即把原样带回的历史版本判成改写。本机无 npm CLI（`D:pnpm` 不存在、node 目录只有 node.exe），改为从 registry 取 `npm@12.2.3` tarball 解到临时目录，用捆绑 node 跑其 `bin/npm-cli.js publish <tgz> --userconfig <临时npmrc> --cache <临时cache>` 发布；`--no-git-checks` 在 npm 12 已是非法开关（EUNKNOWNCONFIG），须去掉。
   - **随包内容修正**：`cordis.patch.yml` 此前带本机绝对路径（6 条绑定种子＋心跳路径）且已随 1.3.2/1.3.3 发出去过（撤不回，granular token 无删除权限）；1.4.0 起改为占位示例、`bindings: []`、`heartbeatFile: ''`，另修掉 selftest 用例里一处工作区路径——包内 grep 本机标识 **0 处**。本机绑定不受影响：通道 file 且存储有记录时挂载忽略 seed。`package.json` 补 `publishConfig`（手册第二节本有要求，此前缺失）。
   - **dsh-market**：PR **#26157 已 MERGED（2026-12-27 用 `gh pr view` 复核更正，本条原记「仍 open」已过期）**，按「同分支追加 commit 即更新 PR」用 GitHub Contents API 改写 fork 分支上的 `data/plugins/12lai12__dsh-doc-write-gate.yml`（新 commit `7bc471f8`，PR head 已随之更新、changed_files=1）；中英 description 换成 1.4 口径（只拦可机械证明的坏／风格与悬空引用改记清单／理由行不再强制）。未新建 PR、未动他人条目。**踩坑**：`git clone --depth 1` 该 fork 在本机 120s 不返，改走 Contents API 秒级完成。
-  - **npmmirror**：按手册 PUT `/-/package/dsh-doc-write-gate/syncs` 触发两次（`6b2f96b2`、`6b2f977e`，state waiting）。截至本条记录镜像 `latest` 仍为 **1.3.3**，国内侧（DSH 默认走镜像）安装暂取旧版，追平判据见手册第五节。
+  - **npmmirror**：按手册 PUT `/-/package/dsh-doc-write-gate/syncs` 触发两次（`6b2f96b2`、`6b2f977e`，state waiting）。截至本条记录镜像 `latest` 仍为 **1.3.3**（**已过时**：1.5.0 与 1.5.2 发布时均已复核追平，见对应条目），国内侧（DSH 默认走镜像）安装暂取旧版，追平判据见手册第五节。
   - **凭据纪律**：本次两枚令牌只落 `_dsh\临时\` 的三个临时文件（npm token、GH token、userconfig npmrc），发后已删除并核验不存在；未写进任何仓库文件、脚本、README、本档案或对话回显。GitHub 推送与 fork 改写分别走 SSH 密钥与 API。~~**待用户处置**：两枚令牌已在会话正文出现过，建议在账户侧轮换或撤销~~（12-27 凭据口径变更作废，令牌改常驻 `工具\令牌\npm.md`）。
 - GitHub：已建 `github.com/12lai12/dsh-doc-write-gate`——main 首推 `af1e4d0`（20 文件）；release `v1.3.2`（id 495915991）挂资产 `dsh-doc-write-gate-1.3.2.tgz`（28,663B）；tag `v1.3.3` 挂资产 30,605B。
 - npm：已发布（2026-12-24）——因 npmjs 直连不稳改走 REST 三段式 PUT（不通期两次 PUT 悬置→带 `_id`／`readme` 的 PUT 返回 `success:true`→registry 生成 `0.0.0-stage` 占位＝已提交评审→数分钟后放行，`dist-tags.latest=1.3.2`）。踩坑四条当时并入《插件发布手册》（缺 `_id` 报 400、granular token 不能 unpublish、staged 期重发得 E409、tarball 边缘传播延迟）。
@@ -137,7 +146,7 @@
 
 ## 未结事项
 
-- **1.4.0 待办（本任务新增，2026-12-26）**：① ~~运行态仍是 1.3.3 旧核~~ **已结案（2026-12-27）**：当天 08:0x 重启后 `doc_gate_status` 报运行版 **1.4.1**，判据换核已活体生效（本轮 18 案即跑在 1.4.1 上）；**1.4.2 同理待下一次完全重启才生效**——本会话内运行实例仍是 1.4.1，重启后按验收口径第 5 条点验（自检 15/15 ＋ 对受管文档写一条大写盘符悬空指针应进 `findings`）；② 受管文档正文里 1.0–1.3 期间被强制写入的「理由:」行不会自动清除（现存受管五份＝环境说明／更新维护手册／插件开发环境手册／现役插件／doc-work-本机口径；12-26 盘点时为六份 26 条，《插件发布手册》已废止删除、其内条目随册消失，剩余条数以清洗现扫为准），等下一次定期清洗时一并处理——新核不再要求理由行，留着反而是最该被淘汰的那类元话语；③ 发布链未动：**盘上已到 1.4.2，而 npm latest 仍是 1.3.2、GitHub tag 到 v1.3.3、dsh-market 条目为旧口径**——落后四个版本线，是否发 1.4.2 待用户拍板（走 `plugin-release` 技能；MARKET-COPY 已随 1.4.2 同步（清单码表与记账范围两处补 STRUCT-LOSS 与修盲说明），发包前只剩核对措辞）；④ `audit.mjs` 与 check-all 若含「无理由新增被拒」类断言，需按 1.4 口径随动（本次未扫工作区级测试器）。
+- **1.4.0 待办（本任务新增，2026-12-26）**：① ~~运行态仍是 1.3.3 旧核~~ **已结案（2026-12-27）**：当天 08:0x 重启后 `doc_gate_status` 报运行版 **1.4.1**，判据换核已活体生效（本轮 18 案即跑在 1.4.1 上）；**1.4.2 同理待下一次完全重启才生效**——本会话内运行实例仍是 1.4.1，重启后按验收口径第 5 条点验（自检 15/15 ＋ 对受管文档写一条大写盘符悬空指针应进 `findings`）；② 受管文档正文里 1.0–1.3 期间被强制写入的「理由:」行不会自动清除（现存受管五份＝环境说明／更新维护手册／插件开发环境手册／现役插件／doc-work-本机口径；12-26 盘点时为六份 26 条，《插件发布手册》已废止删除、其内条目随册消失，剩余条数以清洗现扫为准），等下一次定期清洗时一并处理——新核不再要求理由行，留着反而是最该被淘汰的那类元话语；③ 发布链**已结（2027-01-01）**：本条原记「npm latest 仍是 1.3.2、tag 到 v1.3.3」早已过期——1.4.0／1.5.0 系他轮次发出，1.4.2 的内容随 1.5.0 一并发；2027-01-01 发 **1.5.2**，三通道判据齐备（见《发布状态》）。MARKET-COPY 描述已随 1.5.2 行为同步；④ `audit.mjs` 与 check-all 若含「无理由新增被拒」类断言，需按 1.4 口径随动（本次未扫工作区级测试器）。
 
 - **2026-12-26 发布知识单一入口改造**：《插件发布手册.md》已废止删除（原件留档 `_dsh\备份\插件发布手册.md-20261226-185830.md`，另有 12-24 两份历史副本），发布流程改由技能 `plugin-release` 承担——用户判断：同一主题两份正文既重复又耗上下文。已清活引用共 18 处：`presets.patch.yml` 工作区约定行、`check-all.mjs` 六处（含 DOC／SECTIONS 键、E数字种子判据、F 闸四案重写为五案）、`record-notes` 归位表三处、`file-storage` 落位行、本档四处、`doc-work` 归档档案一处、四份受管文档八处引用（全部经闸放行，顺带成为 1.4 的追加活体证据）。**待用户在面板解绑该文档的绑定**（现成死绑定 exists=false，模型侧不可解绑）。**待生效**：presets 的约定行改动需重跑 `_dsh\scripts\workspace\preset-apply.mjs` 或重启才进系统提示，否则模型仍被告知去读已删除的手册。skill 未吸收的约 20 条细则（凭据放置与令牌三要件、双仓 payload 对账、聚合站台账、发布物卫生、跨机四类坑）留在备份原件里，遇到再按节捞回并就地并入 skill。
 - 面板残留测试绑定 `mmy1cwfc2`（gate-test-A.md，文件已删→exists:false）：模型不可解绑，待用户在面板手动移除；两条测试询问计数（同文件与 `D:/不存在/幽灵.md`）留在 asked 表——1.5.1 起面板「降噪管理」卡可直接清除（`unnote` 连观察态一并清），不必等 500 键淘汰；淘汰本身也已改成 declined 最后踢。

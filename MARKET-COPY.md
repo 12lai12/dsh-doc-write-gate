@@ -6,16 +6,16 @@
 - **中文名**：文档写入闸　**分类**：文档与渲染
 - **description（zh）**：
 
-  > 给跨会话长期维护的文档做写入校验。只有可机械证明的结构损坏才当场拒绝：新增一级标题、标题深过 h4、表格竖线未收口、同一张表列数自相不一致。新开小节、改写旧条目、本文首次出现的写法一律放行，只按文档累积成一张待清洗清单，供你定期合并时照单处理。验收基准两态可选：**文档基线**（默认，基准由该文档既有结构推导，零配置、随演进同步）／**显式规约**（按你在面板声明的正则规则集逐行校验，未命中即拒）。只判结构，不判内容；模型只能增绑、不能放宽；新文档不预绑，同一文档最多问两次。
+  > 给跨会话长期维护的文档做写入校验。只有可机械证明的结构损坏才当场拒绝：新增一级标题、标题深过 h4、表格竖线未收口、同一张表列数自相不一致。新开小节、改写旧条目、本文首次出现的写法一律放行，只按文档累积成一张待清洗清单，供你定期合并时照单处理。验收基准两态可选：**文档基线**（默认，基准由该文档既有结构推导，零配置、随演进同步）／**显式规约**（按你在面板声明的正则规则集逐行校验，未命中即拒）。只判结构，不判内容；模型只能增绑、不能放宽；新文档不预绑，同一文档最多问两次，你拒绝过的它只记数不再列给你看，也能按目录整体忽略。
 
 - **description（en）**：
 
-  > A pre-write validator for documents maintained across sessions. Only mechanically verifiable structural damage is refused: a new top-level heading, a heading deeper than h4, an unclosed table row, or mismatched column counts inside one table. New sections, rewrites and first-time shapes are written through and accumulate in a per-file cleanup list you work through periodically. Two baselines per file: **document baseline** (default, derived from the file's own structure, zero configuration, tracks the document as it grows) or **declared spec** (a regex rule set you define in the panel; unmatched lines are refused). Structure only, never content; a model can add bindings but never loosen them; new files are never pre-bound, and any file is asked about at most twice.
+  > A pre-write validator for documents maintained across sessions. Only mechanically verifiable structural damage is refused: a new top-level heading, a heading deeper than h4, an unclosed table row, or mismatched column counts inside one table. New sections, rewrites and first-time shapes are written through and accumulate in a per-file cleanup list you work through periodically. Two baselines per file: **document baseline** (default, derived from the file's own structure, zero configuration, tracks the document as it grows) or **declared spec** (a regex rule set you define in the panel; unmatched lines are refused). Structure only, never content; a model can add bindings but never loosen them; new files are never pre-bound, any file is asked about at most twice, refusals are remembered instead of listed, and whole directories can be ignored.
 
 - **它会做什么（条目 3 项，短句对齐卡片排版）**：
   1. 拦下写坏的骨架——标题越界、表格散架当场拒绝，并附违规行与改法，修正后可原样重提；
   2. 记下没写坏的漂移——首次出现的写法、指向已改名文件的旧指针、一次净删多个小节，累积成待清洗清单，不拦你的笔；
-  3. 把放宽的权力留给人——模型只能给文档增绑，解绑、改验收基准、扩规则集只能在面板由你操作。
+  3. 把放宽与静音的权力都留给人——模型只能给文档增绑，解绑、改验收基准、扩规则集只能在面板由你操作；反过来哪些目录它压根别再看，也只有你能登记。
 
 ## 一、它是什么（定位）
 
