@@ -93,7 +93,7 @@
   - **GitHub**：`main → 526c48d`，附身标签 `v1.5.0 → 526c48d`（标签对象 `a29f14ef`）；推送走 SSH，`ls-remote` 三向对账一致后才继续。
   - **npm**：`dist-tags.latest = 1.5.0`。三条判据齐备——packument 含 1.5.0 且 latest 已切；线上 `dist.shasum` ＝ 本地 tarball SHA1 ＝ 下载件 SHA1（`875325c71e6f7bb78749601dd569521a5f8aa078`）；制品端点 GET 200。执行器为捆绑 node ＋ 临时解包的 npm-cli 12.2.3（本机无 npm CLI），`--userconfig` 隔离全局 npmrc。元数据切换有约 2 分钟延迟，**期间未重发**（后台轮询判据）。
   - **npmmirror**：PUT `/-/package/dsh-doc-write-gate/syncs` 受理，id `6b30e4f3726620cf26906d78`（state waiting）；追平复核判据见手册第五节。
-  - **dsh-market**：收录 PR **#26157**——本节原记「已 MERGED」，12-30 实测为 `CLOSED` 且 `merged_at` 空（条目由维护者另行入库，非经该 PR 合并），见下方《收录推广台账》；本次**新开 PR #27116**——fork 分支 `update-doc-write-gate-150`，commit `d77d847`，条目 blob `684d1cd2df76be9ac12229b04764a939e0808b4b`，仅改 `description.en`／`description.zh`（url／name／category 不变）。合并后由目录侧日探切安装源。**踩坑**：Contents API 的 PUT 必须打自己的 fork（`12lai12/awesome-dsh-plugin`），打上游同名路径虽可读却回 404。
+  - **dsh-market**：收录 PR **#26157 已 MERGED**（`merged_at` 2026-12-26T16:21:28Z，merged_by `fkysly`，merge commit `d6721b7`）——**12-30 本档曾误改为「CLOSED 未合并」，01-01 用 `pulls/<n>` 的 `merged`／`merged_at` 字段复核推翻，原记「已 MERGED」才是对的**；误因见下方判据条（GitHub API 对已合并 PR 的 `state` 同样返回 `closed`，只看 `state` 必错判）。本次**新开 PR #27116 亦已 MERGED**（`merged_at` 2026-12-27T19:51:33Z，merge commit `fc4fb59`）——fork 分支 `update-doc-write-gate-150`，commit `d77d847`，条目 blob `684d1cd2df76be9ac12229b04764a939e0808b4b`，仅改 `description.en`／`description.zh`（url／name／category 不变）。合并后由目录侧日探切安装源。**踩坑**：Contents API 的 PUT 必须打自己的 fork（`12lai12/awesome-dsh-plugin`），打上游同名路径虽可读却回 404。
   - **凭据（口径自 2026-12-27 变更）**：npm 令牌常驻 `工具\令牌\npm.md`（一行裸值，后缀 `.md`）——发布时读它拼临时 npmrc，用后只删 npmrc，**令牌文件常驻不删、不核验、不挂「待轮换」未结项**；本次临时 npmrc 与 npmcache 已删并核验不存在，仓库内 grep 令牌串 0 命中。纪律全文见 `plugin-release` 第一节。
 
 - **1.4.0（2026-12-26，npm＋GitHub＋dsh-market 三通道同发）**：
@@ -127,7 +127,7 @@
 ## 收录推广台账（2026-12-24，三插件联合）
 
 - **第三方 awesome 清单四路已全部放弃并清理完毕（2026-12-30 用户拍板，不再跟进）**：四个 fork 全删（`awesome-dsh-plugins`／`awesome-dsh-plugins-1`／`awesome-deepseek-harness`／`awesome-deepseek-harness-plugins`），随之 kejixiaoliang #336 与 walkinglabs #184 均实测转 CLOSED、deepseekharness #288 早已 CLOSED 未合并；唯一残留是开在**上游**的 cccakeee Issue #114（删本方 fork 不影响，要撤须去上游）。第四个删时 gh 回 403 缺 `delete_repo`，按新授权口径改注入 classic 一次删成——口径见 `plugin-release` 第一节。#184 那条评审指出的递归删除缺陷已修并随 `dsh-plugin-doc-work` 0.1.17 出厂，账见该项目档案，与投稿无关。
-- awesome-dsh-plugin/awesome-dsh-plugin：write-gate **PR #26157 现为 CLOSED 且 `merged_at` 为空**（本档案与 §v1.5.0 那条原记「已 MERGED」，12-30 实测不符——条目系维护者另行入库，非经该 PR 合并）；后继 **#27116 亦 CLOSED 未合并**；bsd 与 doc-work 条目在库情况待复核。此仓 fork 按用户口径**保留**（主发通道）
+- awesome-dsh-plugin/awesome-dsh-plugin：write-gate **PR #26157 与后继 #27116 均已 MERGED**（`merged_at` 分别 12-26T16:21Z／12-27T19:51Z，merged_by 均 `fkysly`，merge commit `d6721b7`／`fc4fb59`）——**本条 12-30 曾记成「CLOSED 未合并」，属误判**：GitHub API 对已合并 PR 的 `state` 也返回 `closed`，当时只读 `state` 未读 `merged_at`，01-01 经面板缓存提示后复核纠正。条目在库已实测确认：`data/plugins/12lai12__dsh-doc-write-gate.yml` 1582B、`12lai12__dsh-plugin-doc-work.yml` 728B、`12lai12__dsh-bulk-session-delete.yml` 641B，三单齐备，「待复核」结案。此仓 fork 按用户口径**保留**（主发通道）
 - deepseek-ai/deepseek-harness Discussions #215：已跟帖（discussioncomment-20692908）
 - GitHub topics：三仓全挂 `dsh-plugin`＋细分标签；404 商店（dsh.deepseek404.com）等自动聚合抓取
 - cordis.run/submit：三单全部提交（账号 12lai12 已登录，人工评审队列，邮件通知）。提交 ID——write-gate `MHo34bNBF8kpXoSd3zCeX`、bsd `066YpQShLnpdMBpLzYt1w`、doc-work `Y8MfsNV8Ftx00MyKAGe-d`；描述字段全英文，超 800 字会被拦（曾裁至 791 过）
@@ -140,7 +140,7 @@
 - **2026-12-26 发布知识单一入口改造**：《插件发布手册.md》已废止删除（原件留档 `_dsh\备份\插件发布手册.md-20261226-185830.md`，另有 12-24 两份历史副本），发布流程改由技能 `plugin-release` 承担——用户判断：同一主题两份正文既重复又耗上下文。已清活引用共 18 处：`presets.patch.yml` 工作区约定行、`check-all.mjs` 六处（含 DOC／SECTIONS 键、E数字种子判据、F 闸四案重写为五案）、`record-notes` 归位表三处、`file-storage` 落位行、本档四处、`doc-work` 归档档案一处、四份受管文档八处引用（全部经闸放行，顺带成为 1.4 的追加活体证据）。**待用户在面板解绑该文档的绑定**（现成死绑定 exists=false，模型侧不可解绑）。**待生效**：presets 的约定行改动需重跑 `_dsh\scripts\workspace\preset-apply.mjs` 或重启才进系统提示，否则模型仍被告知去读已删除的手册。skill 未吸收的约 20 条细则（凭据放置与令牌三要件、双仓 payload 对账、聚合站台账、发布物卫生、跨机四类坑）留在备份原件里，遇到再按节捞回并就地并入 skill。
 - 面板残留测试绑定 `mmy1cwfc2`（gate-test-A.md，文件已删→exists:false）：模型不可解绑，待用户在面板手动移除；两条测试询问计数（同文件与 `D:/不存在/幽灵.md`）留在 asked 表，500 键上限内无害。
 - ~~修码后完全重启 DSH，并用 `doc_gate_status` 核对运行版＝1.3.3~~ **已结案（2026-12-24 21:0x）**：重启后运行版＝1.3.3，版本单源生效的闭环证据到手。
-- 市场 PR #26157 合并状态待复核；合并后按下一次目录日探复核安装命令是否切成 npm 包名（判据见 `plugin-release` 技能第五节）。
+- ~~市场 PR #26157 合并状态待复核~~ **已结案（2027-01-01）**：#26157 与 #27116 均 MERGED（见《收录推广台账》），剩项只有「按下一次目录日探复核安装命令是否切成 npm 包名」（判据见 `plugin-release` 第五节）。
 - 2026-12-24 工作区文档治理：原受管文档《插件开发》改名为《现役插件》，另拆出《插件开发环境手册》《插件发布手册》两份并全部纳入绑定（用户拍板）；绑定种子（patch）与运行态 store 已同步为五份，**须完全重启 DSH 才按新清单判定**——重启前新路径暂无护。同目录并行的旧档案《项目档案-守文之闸.md》四节独有内容已并入本档，正式与 `_开发中` 两份原件删除（备份 `_dsh\备份\项目档案-守文之闸.md-20261224-180000.md`、`项目档案-守文之闸-稿-20261224-180000.md`）。
 - **2026-12-25 22:1x 心跳挂载落戳修码（待重启生效，建议随 1.3.4 发版）**：`index.js` 两处——① `state.guardReady = true` 后补 `writeHeartbeatIfOn("ok")`（挂载即落一次戳，兑现「loadedAt＝挂载或状态修复时刻」的自述语义）；② 跳过条件加 `&& cur.loadedAt === state.mountedAt`（原式只比版本号，跨启动的同版本 ok 被永久跳过）。症状实测：今日 13:03:32Z 已挂载（`doc_gate_status` 现值），心跳却停在 12-24 13:41Z，致 `audit.mjs` 主判定报 `[GATE未加载]`——**已挂载被误报成未加载**。处置：按状态修复语义手工补戳（前像 `_dsh\备份\gate-heartbeat-改前-20261225-221446.json`）→ `audit` exit=0；修码经 `node --check` 通过，装载副本因 junction 同源（36,914B）。**须完全重启 DSH 才载入新码**，重启后挂载自动落戳，不再需要手工。
 
