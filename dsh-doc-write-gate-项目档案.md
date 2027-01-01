@@ -108,7 +108,7 @@
   - **免令牌通路确证**：runner 日志里 `setup-node` 显示 `NODE_AUTH_TOKEN: XXXXX-XXXXX-XXXXX-XXXXX`（占位串），即机上没有任何 npm 令牌，`+ dsh-doc-write-gate@1.5.3` 纯靠 OIDC 完成。绑定关系 id `f98ce940`。
   - **npm 三判据**：`latest=1.5.3`；线上 shasum ＝ 下载件 SHA1 ＝ `d5b762b21a057c7519d73c412b917e2ab5698c0b`；制品 49,115B 下载校验一致。
   - **GitHub**：`main → e54f208`，`v1.5.3 → e54f208`（重建后）。
-  - **npmmirror**：sync 受理 id `6b3795b6420d2690e0c015cc`，追平情况见下条复核。
+  - **npmmirror**：sync 受理 id `6b3795b6420d2690e0c015cc`；后台轮询至 round=6（约 3 分钟）追平——`latest=1.5.3`、shasum 与 npm 线上一致。
   - **待办**：本机运行态仍是 1.5.2（插件按 `link:` 装载，术语改动须完全重启 DSH 才在面板与工具描述上生效）；另两包 workflow 已就位但未实跑，各自下次发版自然验证。
 
 - **1.5.0（2026-12-27，三通道同发）**：
